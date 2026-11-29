@@ -797,3 +797,49 @@ body.pending-line .page { cursor: crosshair; }
   body.opts-off.has-thumbs:has(.ctxbar:not(#findbar):not([hidden])) #viewer { margin-left: 118px; }
 }
 @media (max-width: 899px) { #optsBtn { display: none; } }
+
+/* ===== Barre du haut compacte (v1.7.1) : une seule ligne d'outils quelle que soit la largeur ; deux lignes seulement sur très petit écran ===== */
+.namebox { min-width: 0; }
+#docname { flex: 1 1 auto; min-width: 6ch; }
+@media (min-width: 861px) {
+  .toolbar { flex-wrap: nowrap; }
+  .toolbar > *, .tgroup > * { flex-shrink: 0; }
+  .toolbar .namebox { flex-shrink: 1; }
+}
+@media (min-width: 861px) and (max-width: 1280px) {
+  .toolbar { gap: 4px; padding: 6px 8px 2px; }
+  .savestate { min-width: 0; font-size: .75em; }
+  .pager input { width: 3.9em; }
+}
+@media (min-width: 861px) and (max-width: 1120px) {
+  .toolbar .ext, .toolbar .sep { display: none; }
+  .tool { width: calc(32px * var(--ui)); }
+  .seg span, .seg-btn { min-width: calc(32px * var(--ui)); padding: 0 4px; }
+  .savestate:not(.error) { display: none; }
+}
+@media (min-width: 861px) and (max-width: 1000px) {
+  .toolbar .zoomlabel { display: none; }
+}
+@media (max-width: 860px) {
+  .toolbar { gap: 4px; padding: 6px 8px 2px; }
+  .toolbar .sep, .toolbar .grow, .toolbar .ext, .toolbar .zoomlabel, #fitWidth { display: none; }
+  .toolbar::after { content: ""; order: 6; flex: 0 0 100%; height: 0; }
+  .toolbar > label.tool { order: 1; } .toolbar > #homeBtn { order: 2; }
+  .toolbar .namebox { order: 3; flex: 1 1 90px; }
+  .toolbar > #download { order: 4; } .toolbar > #moreWrap { order: 5; }
+  .tgroup > .modes { order: 10; } #undo { order: 11; } #redo { order: 12; } #zoomOut { order: 13; } #zoomIn { order: 14; }
+  #thumbsBtn { order: 16; } #pager { order: 18; } #findBtn { order: 19; }
+  .savestate:not(.error) { display: none; }
+  .seg span, .seg-btn { min-width: calc(34px * var(--ui)); padding: 0 4px; }
+  body.phone .toolbar .tool, body.phone .toolbar .seg > span, body.phone .toolbar .seg-btn { min-width: 36px; min-height: 40px; }
+}
+@media (max-width: 600px) {
+  #zoomOut, #zoomIn, #pager { display: none; } /* zoom au pincement ; pages par les miniatures */
+  .toolbar::after { order: 8; }
+  .toolbar > #undo, .toolbar > .tgroup > #undo, #undo { order: 4; } #redo { order: 5; }
+  .toolbar > #download { order: 6; } .toolbar > #moreWrap { order: 7; }
+  .seg span, .seg-btn { min-width: 36px; padding: 0 2px; }
+  .tool { width: 36px; }
+  body.phone .layerline { padding-top: 0; padding-bottom: 0; }
+  body.phone .layerline .tool { min-width: 36px; min-height: 30px; height: 30px; }
+}

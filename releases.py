@@ -8,6 +8,15 @@ Catégories : nouveautes, ameliorations, corrections. `date` : AAAA-MM-JJ (None 
 
 RELEASES = [
     {
+        "version": "1.7.1", "date": "2026-11-29",
+        "nouveautes": [],
+        "ameliorations": [
+            "Barre du haut : elle reste sur une seule ligne d'outils (plus la ligne des calques), quelle que soit la largeur de l'écran. Quand la place manque, le nom du document se raccourcit puis les éléments secondaires se resserrent ou disparaissent.",
+            "Très petit écran (téléphone) : deux lignes seulement au lieu de quatre ou cinq — documents, nom, annuler/rétablir, télécharger et menu en haut ; outils, panneau et recherche en dessous. Le zoom se fait au pincement.",
+        ],
+        "corrections": [],
+    },
+    {
         "version": "1.7.0", "date": "2026-11-27",
         "nouveautes": [
             "Télécharger seulement certaines pages : Ctrl+clic (ou Maj+clic pour une plage) sur les miniatures, puis « Télécharger N pages » (un PDF « -extrait » avec les annotations).",
