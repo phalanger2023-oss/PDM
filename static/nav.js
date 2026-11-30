@@ -100,7 +100,10 @@ function buildThumbs() {
   first.addEventListener("click", askFirstPage);
   const pins = el("div", "thumbpins");
   pins.id = "thumbPins";
-  head.append(first, pins);
+  const revAll = el("button", "thumbrevall"); revAll.id = "revAllBtn"; revAll.type = "button"; revAll.textContent = "⇅ Inverser";
+  revAll.title = "Télécharge tout le document avec les pages dans l'ordre inverse (pour inverser seulement certaines pages : Ctrl+clic puis ⇅)";
+  revAll.addEventListener("click", () => downloadPages([], true));
+  head.append(first, revAll, pins);
   box.appendChild(head);
   // pages choisies pour un téléchargement partiel (Ctrl+clic, ou Maj+clic pour une plage)
   selPages.clear(); selLast = 0;
@@ -109,7 +112,10 @@ function buildThumbs() {
   dlSel.addEventListener("click", () => downloadPages([...selPages].sort((x, y) => x - y)));
   const clr = el("button", "thumbclr"); clr.type = "button"; clr.textContent = "✕"; clr.title = "Désélectionner les pages"; clr.setAttribute("aria-label", clr.title);
   clr.addEventListener("click", () => { selPages.clear(); paintSel(); });
-  selBar.append(dlSel, clr);
+  const rev = el("button", "thumbrev"); rev.id = "revSelBtn"; rev.type = "button"; rev.textContent = "⇅"; rev.setAttribute("aria-label", "Télécharger les pages choisies en sens inverse");
+  rev.title = "Télécharge les pages choisies dans l'ordre inverse (de la dernière à la première)";
+  rev.addEventListener("click", () => downloadPages([...selPages].sort((x, y) => x - y), true));
+  selBar.append(dlSel, rev, clr);
   box.appendChild(selBar);
   for (let n = 1; n <= pdfDoc.numPages; n++) {
     const w = el("div", "thumbw");

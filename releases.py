@@ -8,6 +8,19 @@ Catégories : nouveautes, ameliorations, corrections. `date` : AAAA-MM-JJ (None 
 
 RELEASES = [
     {
+        "version": "1.7.2", "date": "2026-11-30",
+        "nouveautes": [
+            "Inverser l'ordre des pages : bouton « ⇅ Inverser » en haut des miniatures (tout le document, téléchargé de la dernière page à la première) ; pour quelques pages seulement, Ctrl+clic sur les miniatures puis ⇅ dans la barre de sélection.",
+        ],
+        "ameliorations": [
+            "Écran tactile : un appui long sur l'outil Texte puis un glissement dessine une zone de texte de la taille voulue (un doigt qui bouge tout de suite fait défiler la page, comme avant).",
+            "Couleurs favorites : le menu se déplie dès que la souris passe sur la flèche ▾ ; un clic le garde ouvert.",
+        ],
+        "corrections": [
+            "Couleurs prédéfinies : choisir une couleur dans la fenêtre du navigateur (Chromebook, écran tactile) recolore maintenant bien le texte, même quand le navigateur n'envoie que le choix final.",
+        ],
+    },
+    {
         "version": "1.7.1", "date": "2026-11-29",
         "nouveautes": [],
         "ameliorations": [

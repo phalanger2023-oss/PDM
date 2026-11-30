@@ -1106,12 +1106,20 @@ def doc_download(name):
         return jsonify(error="Document introuvable"), 404
     out, _ = annotate(p.read_bytes(), payload)
     wanted = payload.get("pages")
-    if isinstance(wanted, list) and wanted:  # téléchargement partiel : seulement les pages choisies, dans l'ordre du document
+    reverse = payload.get("reverse") is True  # « Inverser » : les pages sortent de la dernière à la première
+    if reverse and not (isinstance(wanted, list) and wanted):
+        wanted = None
+    if (isinstance(wanted, list) and wanted) or reverse:  # téléchargement partiel (pages choisies, dans l'ordre du document) et/ou inversé
         d = pymupdf.open(stream=out, filetype="pdf")
-        keep = sorted({int(n) - 1 for n in wanted if isinstance(n, (int, float)) and 1 <= int(n) <= d.page_count})
+        if isinstance(wanted, list) and wanted:
+            keep = sorted({int(n) - 1 for n in wanted if isinstance(n, (int, float)) and 1 <= int(n) <= d.page_count})
+        else:
+            keep = list(range(d.page_count))
         if not keep:
             d.close()
             return jsonify(error="Aucune page valide"), 400
+        if reverse:
+            keep.reverse()
         d.select(keep)
         out = d.tobytes(garbage=3, deflate=True)
         d.close()
@@ -1340,6 +1348,28 @@ def text_to_pdf(name):
         m[out] = {"dossier": where}
         write_dossiers(m)
     return jsonify(name=out)
+
+
+# ---------------------------------------------------------------- AMPL (notes cachées, communes avec DeepWell)
+@app.route("/api/copion", methods=["GET", "PUT"])
+def copion_relay():
+    """Relaie les notes vers le compte DeepWell (serveur à serveur, avec la clé d'intégration). Hors compte DeepWell : 409, la page garde sa copie locale."""
+    import urllib.request
+    d, base = _dw_session(), deepwell_url()
+    if not d or not base:
+        return jsonify(error="Pas de compte DeepWell"), 409
+    url = f"{base}/api/integration/copion?user_id={quote(str(d['id']))}"
+    body = None
+    if request.method == "PUT":
+        body = json.dumps({"items": (request.get_json(silent=True) or {}).get("items", [])}).encode()
+    req = urllib.request.Request(url, data=body, method=request.method, headers={"X-PDM-Key": integration_key(), "X-DW": "1", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return Response(r.read(), status=r.status, mimetype="application/json")
+    except urllib.error.HTTPError as e:
+        return Response(e.read(), status=502, mimetype="application/json")
+    except Exception:
+        return jsonify(error="DeepWell injoignable"), 502
 
 
 # ---------------------------------------------------------------- Intégration DeepWell

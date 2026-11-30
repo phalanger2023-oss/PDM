@@ -448,6 +448,7 @@ async function renderPages(initial = false) {
     pages.push(p);
     div.addEventListener("click", (ev) => onPageClick(ev, n - 1));
     div.addEventListener("mousedown", (ev) => { startTextBox(ev, n - 1); });
+    div.addEventListener("touchstart", (ev) => { startTextBoxTouch(ev, n - 1); }, { passive: true });
     div.addEventListener("pointerdown", (ev) => { startShape(ev, n - 1); });
     if (n % 25 === 0) { setProgress(n, total); await new Promise((r) => setTimeout(r, 0)); }
   }
@@ -788,26 +789,70 @@ function startTextBox(ev, pageIndex) {
     window.removeEventListener("mousemove", move);
     window.removeEventListener("mouseup", up);
     band.remove();
-    let [a, c, d, f] = rect(e);
-    // simple clic sans tracer : zone par défaut de 200 points de large, deux lignes de haut
-    // Le clic est au milieu de la hauteur de la première ligne : la zone s'ouvre à droite du curseur, centrée sur lui.
-    let autow = false;
-    if (d - a < 20 || f - c < 20) {
-      const h = (defaults.size * (defaults.lh || 1.2) + 4) * SCALE;
-      d = a + 40 * SCALE; c = Math.max(0, c - h / 2); f = c + h; autow = true; // largeur libre : la zone s'élargit avec le texte jusqu'à Entrée ou jusqu'à ce qu'on règle sa largeur
-    }
-    const tb = {
-      page: pageIndex + 1, x0: a / SCALE, y0: c / SCALE, x1: d / SCALE, y1: f / SCALE,
-      paras: [[]], ...defaults, z: nextZ(), autow,
-    };
-    textboxes.push(tb);
-    selected = tb;
-    markDirty();
-    redraw();
-    boxEls.get(tb).querySelector(".ed").focus({ preventScroll: true });
+    createTextBox(pageIndex, ...rect(e));
   };
   window.addEventListener("mousemove", move);
   window.addEventListener("mouseup", up);
+}
+
+// Crée la zone de texte pour un rectangle [a, c, d, f] (pixels dans la page) ; trop petit = zone par défaut à largeur libre
+function createTextBox(pageIndex, a, c, d, f) {
+  // simple clic sans tracer : zone par défaut de 200 points de large, deux lignes de haut
+  // Le clic est au milieu de la hauteur de la première ligne : la zone s'ouvre à droite du curseur, centrée sur lui.
+  let autow = false;
+  if (d - a < 20 || f - c < 20) {
+    const h = (defaults.size * (defaults.lh || 1.2) + 4) * SCALE;
+    d = a + 40 * SCALE; c = Math.max(0, c - h / 2); f = c + h; autow = true; // largeur libre : la zone s'élargit avec le texte jusqu'à Entrée ou jusqu'à ce qu'on règle sa largeur
+  }
+  const tb = {
+    page: pageIndex + 1, x0: a / SCALE, y0: c / SCALE, x1: d / SCALE, y1: f / SCALE,
+    paras: [[]], ...defaults, z: nextZ(), autow,
+  };
+  textboxes.push(tb);
+  selected = tb;
+  markDirty();
+  redraw();
+  boxEls.get(tb).querySelector(".ed").focus({ preventScroll: true });
+}
+
+// Écran tactile : appui prolongé (≈0,4 s) sur la page puis glisser = cadre de la taille voulue (le défilement est suspendu pendant le tracé).
+// Un simple appui garde son comportement : zone par défaut. Bouger le doigt avant la fin de l'appui = défilement normal.
+function startTextBoxTouch(ev, pageIndex) {
+  if (currentMode() !== "text" || ev.touches.length !== 1 || ev.target.closest(".tb, .note")) return;
+  const pageDiv = pages[pageIndex].div, t0 = ev.touches[0], sx = t0.clientX, sy = t0.clientY;
+  let armed = false, band = null, last = { x: sx, y: sy }, b = null;
+  const rect = () => {
+    const x0 = sx - b.left, y0 = sy - b.top, x1 = Math.min(Math.max(last.x - b.left, 0), b.width), y1 = Math.min(Math.max(last.y - b.top, 0), b.height);
+    return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+  };
+  const paint = () => { const [a, c, d, f] = rect(); Object.assign(band.style, { left: a + "px", top: c + "px", width: d - a + "px", height: f - c + "px" }); };
+  const timer = setTimeout(() => {
+    armed = true; b = pageDiv.getBoundingClientRect();
+    band = el("div", "rubber"); pageDiv.appendChild(band); paint();
+    try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
+  }, 400);
+  const move = (e) => {
+    const t = e.touches[0]; if (!t) return;
+    last = { x: t.clientX, y: t.clientY };
+    if (!armed) { if (Math.hypot(last.x - sx, last.y - sy) > 10) cleanup(); return; } // le doigt a bougé avant la fin de l'appui : c'est un défilement
+    if (e.cancelable) e.preventDefault();
+    paint();
+  };
+  const block = (e) => { if (armed) e.preventDefault(); };
+  const end = (e) => {
+    const wasArmed = armed; cleanup();
+    if (!wasArmed) return;
+    if (e.cancelable) e.preventDefault(); // pas de clic simulé en plus
+    const r = rect(); band?.remove(); createTextBox(pageIndex, ...r);
+  };
+  const cancel = () => { cleanup(); band?.remove(); };
+  function cleanup() {
+    clearTimeout(timer);
+    window.removeEventListener("touchmove", move); window.removeEventListener("touchend", end); window.removeEventListener("touchcancel", cancel);
+    setTimeout(() => window.removeEventListener("contextmenu", block, true), 600);
+  }
+  window.addEventListener("touchmove", move, { passive: false }); window.addEventListener("touchend", end, { passive: false }); window.addEventListener("touchcancel", cancel);
+  window.addEventListener("contextmenu", block, true);
 }
 
 // Construit l'élément HTML d'une zone de texte (ou d'un paragraphe natif ; idle = pas encore touché)
@@ -1902,22 +1947,22 @@ async function renameCurrent() {
   notify("Document renommé ✓", "ok", 2000);
 }
 
-async function download(pageList) {
+async function download(pageList, reverse = false) {
   if (!docName) return;
   const part = Array.isArray(pageList) && pageList.length ? pageList : null; // null = tout le document
-  setStatus(part ? "Création du PDF des pages choisies…" : "Création du PDF annoté…");
+  setStatus(reverse ? "Création du PDF inversé…" : part ? "Création du PDF des pages choisies…" : "Création du PDF annoté…");
   const res = await fetch(`/api/docs/${enc(docName)}/download`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload(), pages: part }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload(), pages: part, reverse }),
   });
   if (!res.ok) { fail("Erreur pendant l'export"); return; }
   const url = URL.createObjectURL(await res.blob());
   const base = nameInput.value.trim() || stripPdf(docName);
-  const a = Object.assign(document.createElement("a"), { href: url, download: base + (part ? "-extrait" : "") + ".pdf" });
+  const a = Object.assign(document.createElement("a"), { href: url, download: base + (part ? "-extrait" : "") + (reverse ? "-inverse" : "") + ".pdf" });
   a.click();
   URL.revokeObjectURL(url);
-  toast(part ? `${part.length} page(s) téléchargée(s) ✓` : "Copie téléchargée ✓");
+  toast(reverse ? "PDF en sens inverse téléchargé ✓" : part ? `${part.length} page(s) téléchargée(s) ✓` : "Copie téléchargée ✓");
 }
-function downloadPages(list) { return download(list); }
+function downloadPages(list, reverse = false) { return download(list, reverse); }
 $("download").addEventListener("click", () => download());
 
 function toast(msg, ms = 2500) { setStatus(msg); notify(msg, "ok", Math.max(ms, 2500)); setTimeout(updateCounters, ms); }

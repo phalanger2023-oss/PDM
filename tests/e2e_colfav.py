@@ -21,4 +21,10 @@ with sync_playwright() as p:
     # rechargement = autre session / autre document
     pg.reload(); pg.wait_for_selector('.page'); pg.wait_for_timeout(600); pg.keyboard.press('d'); pg.click('#drawbar .colfav-open'); assert pg.locator('.colfav-pop .sw').count() == 1
     pg.hover('.colfav-cell'); pg.click('.colfav-x'); assert g("localStorage.getItem('pdm_fav_colors')") == '[]'
+    # survol : le menu s'ouvre seul, se referme quand la souris s'éloigne, reste ouvert après un clic
+    pg.keyboard.press('Escape'); pg.mouse.click(5, 300); pg.keyboard.press('d'); pg.wait_for_timeout(200)
+    pg.hover('#drawbar .colfav-open'); pg.wait_for_timeout(200); assert pg.locator('.colfav-pop').count() == 1, 'ouverture au survol'
+    pg.mouse.move(700, 600); pg.wait_for_timeout(700); assert pg.locator('.colfav-pop').count() == 0, 'fermeture au départ de la souris'
+    pg.hover('#drawbar .colfav-open'); pg.wait_for_timeout(200); pg.click('#drawbar .colfav-open'); pg.mouse.move(700, 600); pg.wait_for_timeout(700)
+    assert pg.locator('.colfav-pop').count() == 1, 'un clic le garde ouvert'; pg.keyboard.press('Escape')
     print('erreurs', errs); assert not errs; b.close()

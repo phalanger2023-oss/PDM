@@ -843,3 +843,6 @@ body.pending-line .page { cursor: crosshair; }
   body.phone .layerline { padding-top: 0; padding-bottom: 0; }
   body.phone .layerline .tool { min-width: 36px; min-height: 30px; height: 30px; }
 }
+
+.thumbrev { font-size: 14px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.thumbrevall { font-size: 12px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border, #ccc); background: transparent; cursor: pointer; color: inherit; }
