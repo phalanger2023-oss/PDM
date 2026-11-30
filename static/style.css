@@ -861,3 +861,33 @@ body.pending-line .page { cursor: crosshair; }
   body.layout-rail:not(.phone)[data-view="doc"].has-thumbs #viewer { margin-left: 166px; }
   body.layout-rail:not(.phone)[data-view="doc"] .thumbs { left: 48px; }
 }
+
+/* Disposition « Photoshop » (suite) : les réglages de l'outil (texte, formes, dessin, surlignage) repassent en barre horizontale sous la barre du haut. */
+@media (min-width: 861px) {
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) {
+    position: static; width: auto; bottom: auto; left: auto; z-index: auto; overflow: visible;
+    flex-direction: row; flex-wrap: wrap; align-items: center; align-content: center; gap: 8px; padding: 5px 14px;
+    border-top: 1px solid var(--border); border-right: 0; font-size: calc(14px * var(--ui));
+  }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) :is(.rl, .hint, .ctxtitle) { display: inline; margin: 0; white-space: nowrap; font-size: .9em; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .ctxtitle { font-weight: 700; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .lhlabel > span:not(.plabel) { display: inline; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .plabel { display: inline-flex; align-items: center; margin: 0; font-size: .85em; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .sep { width: 1px; height: calc(24px * var(--ui)); margin: 0 -4px; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .prow { display: inline-flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px; min-height: 0; padding: 0; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) select { width: auto; min-width: 0; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) input[type=number] { width: 64px; height: auto; padding: 4px 6px; flex: 0 0 auto; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) input[type=color] { width: calc(34px * var(--ui)); height: calc(30px * var(--ui)); padding: 2px; flex: 0 0 auto; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .modes, body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .layerbtns { display: inline-flex; flex-direction: row; flex-wrap: nowrap; width: auto; gap: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .modes .seg-btn,
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .tool,
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .layerbtns .tool { display: inline-flex; justify-content: center; width: auto; min-width: calc(32px * var(--ui)); height: calc(30px * var(--ui)); padding: 0 8px; gap: 6px; font-size: inherit; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .modes .seg-btn + .seg-btn { border-left: 1px solid var(--border); }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .prow .tool { flex: 0 0 auto; }
+  body.layout-rail:not(.phone)[data-view="doc"] .ctxbar:not(#findbar):not([hidden]) .ic { width: calc(18px * var(--ui)); height: calc(18px * var(--ui)); }
+  /* la page n'est plus décalée par le panneau d'options : seule la colonne d'outils (et les miniatures) comptent */
+  body.layout-rail:not(.phone)[data-view="doc"]:has(.ctxbar:not(#findbar):not([hidden])) #viewer { margin-left: 48px; }
+  body.layout-rail:not(.phone)[data-view="doc"].has-thumbs:has(.ctxbar:not(#findbar):not([hidden])) #viewer { margin-left: 166px; }
+  body.layout-rail:not(.phone)[data-view="doc"].has-thumbs .ctxbar:not(#findbar):not([hidden]) { left: auto; }
+  body.layout-rail:not(.phone)[data-view="doc"].opts-off .ctxbar:not(#findbar) { display: none !important; }
+}

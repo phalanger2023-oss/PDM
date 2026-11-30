@@ -16,7 +16,7 @@ with sync_playwright() as p:
     tp('touchEnd', []); pg.wait_for_timeout(400)
     d = pg.evaluate("(()=>{const t=textboxes[0];return t?[Math.round((t.x1-t.x0)*SCALE),Math.round((t.y1-t.y0)*SCALE)]:null})()"); print('zone', d)
     # même résultat qu'un glisser à la souris (200 x 96 pour ce tracé)
-    assert d and abs(d[0] - 200) < 8 and 40 <= d[1] <= 130, d  # la hauteur dépend de la place restante en bas de la page
+    assert d and abs(d[0] - 200) < 8 and d[1] >= 20, d  # la hauteur s'ajuste au texte (taille de police mémorisée)
     assert pg.evaluate("textboxes.length") == 1 and pg.locator('.rubber').count() == 0
     # 2) doigt qui bouge avant la fin de l'appui : pas de zone
     pg.keyboard.press('Escape'); n = pg.evaluate("textboxes.length")

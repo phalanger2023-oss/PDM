@@ -13,7 +13,7 @@ RELEASES = [
             "Inverser l'ordre des pages : bouton « ⇅ Inverser » en haut des miniatures (tout le document, téléchargé de la dernière page à la première) ; pour quelques pages seulement, Ctrl+clic sur les miniatures puis ⇅ dans la barre de sélection.",
         ],
         "ameliorations": [
-            "Disposition « Photoshop » (option, menu ⋯ → « Disposition ») : la colonne d'outils passe à gauche et les réglages de l'outil restent en haut. Un clic bascule, le choix est mémorisé ; sur petit écran et téléphone, rien ne change.",
+            "Disposition « Photoshop » (option, menu ⋯ → « Disposition ») : la colonne d'outils passe à gauche et les réglages de l'outil (texte, formes, dessin, surlignage) passent en barre horizontale en haut. Un clic bascule, le choix est mémorisé ; sur petit écran et téléphone, rien ne change.",
             "Écran tactile : un appui long sur l'outil Texte puis un glissement dessine une zone de texte de la taille voulue (un doigt qui bouge tout de suite fait défiler la page, comme avant).",
             "Couleurs favorites : le menu se déplie dès que la souris passe sur la flèche ▾ ; un clic le garde ouvert.",
         ],

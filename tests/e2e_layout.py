@@ -15,6 +15,12 @@ with sync_playwright() as p:
     pg.click('.toolbar .modes label:nth-child(5)'); assert pg.evaluate("document.body.dataset.mode") == 'text'
     b = pg.locator('.page').first.bounding_box(); pg.mouse.move(b['x'] + 100, b['y'] + 650); pg.mouse.down(); pg.mouse.move(b['x'] + 300, b['y'] + 700, steps=4); pg.mouse.up(); pg.wait_for_timeout(300)
     assert pg.evaluate('textboxes.filter(t=>!t.deleted).length') == 1
+    # les réglages de l'outil sont en haut (barre horizontale), pas sur le côté
+    pg.click('.toolbar .modes label:nth-child(6)'); pg.wait_for_timeout(400)
+    cb = pg.evaluate("(()=>{const c=[...document.querySelectorAll('.ctxbar:not(#findbar)')].find(x=>!x.hidden);const r=c.getBoundingClientRect();return [Math.round(r.left),Math.round(r.width),Math.round(r.height),getComputedStyle(c).position]})()"); print('réglages', cb)
+    assert cb[0] == 0 and cb[1] > 1000 and cb[2] < 120 and cb[3] != 'fixed'
+    assert pg.evaluate("document.querySelector('.page').getBoundingClientRect().left") > 48
+    pg.click('.toolbar .modes label:nth-child(1)'); pg.wait_for_timeout(200)
     # miniatures décalées, et mémorisé au rechargement
     pg.keyboard.press('Escape'); pg.click('#thumbsBtn'); pg.wait_for_timeout(500)
     tl = pg.evaluate("Math.round(document.getElementById('thumbs').getBoundingClientRect().left)"); print('miniatures', tl); assert tl == 48
