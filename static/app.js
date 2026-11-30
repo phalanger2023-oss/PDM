@@ -21,7 +21,7 @@ const APP_NAME = "Personal Document Modifier";
 const ACCENTS = ["#37352f", "#c2693c", "#9f6b53", "#5a8f6a", "#8f6bb5", "#c4577b", "#4f7396"];
 const HL_COLORS = ["#ffe000", "#69db7c", "#ff8fab", "#74c0fc", "#ffa94d"];
 const ZOOM_STEPS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-const DEFAULT_PREFS = { theme: "auto", palette: "notion", accent: null, bg: null, surface: null, font: "notion", radius: null, css: "", ui: 1, hl: HL_COLORS[0], zoom: 1.5, opts: true };
+const DEFAULT_PREFS = { theme: "auto", palette: "notion", accent: null, bg: null, surface: null, font: "notion", radius: null, css: "", ui: 1, hl: HL_COLORS[0], zoom: 1.5, opts: true, layout: "top" };
 let prefs = { ...DEFAULT_PREFS };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("prefs") || "{}")); } catch (e) {}
 const drawDefaults = { stroke: prefs.drawColor || "#e03131", width: prefs.drawWidth || 3 };
@@ -33,6 +33,9 @@ function savePrefs() { try { localStorage.setItem("prefs", JSON.stringify(prefs)
 
 function applyPrefs() {
   const root = document.documentElement;
+  document.body.classList.toggle("layout-rail", prefs.layout === "rail"); // disposition « Photoshop » : outils à gauche, réglages en haut
+  const lb = document.getElementById("layoutLabel"); if (lb) lb.textContent = "Disposition : outils " + (prefs.layout === "rail" ? "à gauche (type Photoshop)" : "en haut");
+  if (typeof setTopbarH === "function") setTimeout(setTopbarH, 0);
   applyAppearance(prefs); // theme-init.js : palette, accent, fond et surfaces
   root.style.setProperty("--ui", prefs.ui);
   const key = PALETTES[prefs.palette] ? prefs.palette : "notion";
@@ -1996,6 +1999,7 @@ function applyPhone() {
   document.body.classList.toggle("phone", on);
   $("phoneLabel").textContent = "Mode téléphone : " + { auto: "automatique", on: "activé", off: "désactivé" }[pref];
 }
+$("layoutBtn").addEventListener("click", () => { prefs.layout = prefs.layout === "rail" ? "top" : "rail"; savePrefs(); applyPrefs(); closePopovers(); });
 $("phoneBtn").addEventListener("click", () => {
   let pref = "auto"; try { pref = localStorage.getItem("pdm_phone") || "auto"; } catch (e) {}
   const next = { auto: "on", on: "off", off: "auto" }[pref];
@@ -2032,6 +2036,23 @@ document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListene
 
 // ---- Copier / coller / dupliquer une zone de texte ou une forme ----
 let elClip = null; // { kind: "t" | "s", data }
+// Dernière position de la souris SUR une page : c'est là que le collage se fait (coin haut-gauche de l'élément collé sous le curseur).
+let ptrAt = null; // { page, x, y } en unités de page
+const trackPtr = (e) => {
+  const pd = e.target.closest?.(".page"); if (!pd) return;
+  const i = pages.findIndex((p) => p.div === pd); if (i < 0) return;
+  const r = pd.getBoundingClientRect(); ptrAt = { page: i + 1, x: (e.clientX - r.left) / SCALE, y: (e.clientY - r.top) / SCALE };
+};
+document.addEventListener("mousemove", trackPtr, { passive: true });
+document.addEventListener("mousedown", trackPtr, true);
+const clampIn = (c, pageNo) => { // garde l'élément dans la page
+  const pd = pages[pageNo - 1]?.div; if (!pd) return;
+  const W = pd.offsetWidth / SCALE, Hh = pd.offsetHeight / SCALE, w = c.x1 - c.x0, h = c.y1 - c.y0;
+  const dx = Math.min(Math.max(c.x0, 0), Math.max(W - w, 0)) - c.x0, dy = Math.min(Math.max(c.y0, 0), Math.max(Hh - h, 0)) - c.y0;
+  c.x0 += dx; c.x1 += dx; c.y0 += dy; c.y1 += dy; if (c.pts) c.pts = c.pts.map(([x, y]) => [x + dx, y + dy]);
+};
+const shiftEl = (c, dx, dy) => { c.x0 += dx; c.x1 += dx; c.y0 += dy; c.y1 += dy; if (c.pts) c.pts = c.pts.map(([x, y]) => [x + dx, y + dy]); };
+
 function copyElement() {
   if (multi.length > 1) {
     syncTextFromDom();
@@ -2055,25 +2076,27 @@ function copyElement() {
 function pasteElement(offset = 14) {
   if (!elClip) return false;
   if (elClip.kind === "m") { // groupe : chaque élément est recollé décalé, à la page affichée
-    const cur = Math.min(Math.max(typeof curPage === "number" ? curPage : 1, 1), pages.length), made = [];
+    const cur = ptrAt ? ptrAt.page : Math.min(Math.max(typeof curPage === "number" ? curPage : 1, 1), pages.length), made = [];
+    const gx = Math.min(...elClip.list.map((e) => e.data.x0)), gy = Math.min(...elClip.list.map((e) => e.data.y0));
     for (const e of elClip.list) {
-      const c = JSON.parse(JSON.stringify(e.data)), same = c.page === cur, d = same ? offset : 0;
-      c.page = cur; c.x0 += d; c.x1 += d; c.y0 += d; c.y1 += d; c.z = nextZ();
-      if (c.pts) c.pts = c.pts.map(([x, y]) => [x + d, y + d]);
-      (e.kind === "t" ? textboxes : shapes).push(c); made.push(c); e.data = JSON.parse(JSON.stringify(c));
+      const c = JSON.parse(JSON.stringify(e.data)), same = c.page === cur;
+      c.page = cur; c.z = nextZ();
+      if (ptrAt) shiftEl(c, ptrAt.x - gx, ptrAt.y - gy); else shiftEl(c, same ? offset : 0, same ? offset : 0);
+      clampIn(c, cur);
+      (e.kind === "t" ? textboxes : shapes).push(c); made.push(c);
     }
     markDirty(); selected = null; selectedShape = null; redraw(); multi = made; paintMulti();
     return true;
   }
   const c = JSON.parse(JSON.stringify(elClip.data));
-  const cur = Math.min(Math.max(typeof curPage === "number" ? curPage : c.page, 1), pages.length);
+  const cur = ptrAt ? ptrAt.page : Math.min(Math.max(typeof curPage === "number" ? curPage : c.page, 1), pages.length);
   const samePage = c.page === cur;
-  const dx = samePage ? offset : 0, dy = samePage ? offset : 0;
-  c.page = cur; c.x0 += dx; c.x1 += dx; c.y0 += dy; c.y1 += dy; c.z = nextZ();
-  if (c.pts) c.pts = c.pts.map(([x, y]) => [x + dx, y + dy]);
+  c.page = cur; c.z = nextZ();
+  if (ptrAt) shiftEl(c, ptrAt.x - c.x0, ptrAt.y - c.y0); else shiftEl(c, samePage ? offset : 0, samePage ? offset : 0);
+  clampIn(c, cur);
   if (elClip.kind === "t") { textboxes.push(c); markDirty(); selected = c; redraw(); }
   else { shapes.push(c); markDirty(); renderShapes(cur - 1); setSelectedShape(c); }
-  elClip.data = JSON.parse(JSON.stringify(c)); // le collage suivant se décale encore
+  elClip.data = JSON.parse(JSON.stringify(c));
   return true;
 }
 function deleteMulti() {
@@ -2084,7 +2107,7 @@ function deleteMulti() {
   markDirty(); redraw();
   notify(`${n} éléments supprimés (Ctrl+Z pour annuler)`, "ok", 2000);
 }
-function duplicateElement() { if (!copyElement()) return false; return pasteElement(); }
+function duplicateElement() { if (!copyElement()) return false; const keep = ptrAt; ptrAt = null; try { return pasteElement(); } finally { ptrAt = keep; } }
 $("fCopy").addEventListener("click", copyElement);
 $("fPaste").addEventListener("click", () => pasteElement());
 $("fDup").addEventListener("click", duplicateElement);
@@ -2187,16 +2210,17 @@ document.addEventListener("keydown", (e) => {
 });
 // Ctrl+V : élément copié dans le document (même avec du texte dans le presse-papiers), sinon texte venu d'ailleurs → nouvelle zone de texte
 document.addEventListener("paste", (e) => {
-  if (!inDoc() || ownsText(e.target)) return;
+  if (!inDoc() || ownsText(e.target) || e.defaultPrevented || e.target.closest?.(".tb")) return; // collé dans une zone en cours d'édition : déjà traité par la zone elle-même
   const text = (e.clipboardData?.getData("text/plain") || "").replace(/\r/g, "");
   const mine = elClip && (!text || (elClip.kind === "t" && plainOf(elClip.data.paras) === text));
   if (mine) { e.preventDefault(); pasteElement(); return; }
   if (!text.trim()) return;
   e.preventDefault();
-  const cur = Math.min(Math.max(typeof curPage === "number" ? curPage : 1, 1), pages.length);
-  const top = Math.max(0, (window.scrollY - pages[cur - 1].div.offsetTop) / SCALE) + 40;
+  const cur = ptrAt ? ptrAt.page : Math.min(Math.max(typeof curPage === "number" ? curPage : 1, 1), pages.length);
+  const top = ptrAt ? ptrAt.y : Math.max(0, (window.scrollY - pages[cur - 1].div.offsetTop) / SCALE) + 40, left = ptrAt ? ptrAt.x : 50;
   const lines = text.split("\n"), wide = Math.min(Math.max(...lines.map((l) => l.length)) * defaults.size * 0.55 + 12, 420);
-  const tb = { page: cur, x0: 50, y0: top, x1: 50 + Math.max(wide, 80), y1: top + defaults.size * 1.4 * lines.length, paras: lines.map((l) => (l ? [{ t: l }] : [])), ...defaults, z: nextZ() };
+  const tb = { page: cur, x0: left, y0: top, x1: left + Math.max(wide, 80), y1: top + defaults.size * 1.4 * lines.length, paras: lines.map((l) => (l ? [{ t: l }] : [])), ...defaults, z: nextZ() };
+  clampIn(tb, cur);
   textboxes.push(tb); selected = tb; markDirty(); redraw();
   notify("Texte collé dans une nouvelle zone", "ok", 1800);
 });

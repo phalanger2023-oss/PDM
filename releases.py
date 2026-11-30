@@ -13,10 +13,13 @@ RELEASES = [
             "Inverser l'ordre des pages : bouton « ⇅ Inverser » en haut des miniatures (tout le document, téléchargé de la dernière page à la première) ; pour quelques pages seulement, Ctrl+clic sur les miniatures puis ⇅ dans la barre de sélection.",
         ],
         "ameliorations": [
+            "Disposition « Photoshop » (option, menu ⋯ → « Disposition ») : la colonne d'outils passe à gauche et les réglages de l'outil restent en haut. Un clic bascule, le choix est mémorisé ; sur petit écran et téléphone, rien ne change.",
             "Écran tactile : un appui long sur l'outil Texte puis un glissement dessine une zone de texte de la taille voulue (un doigt qui bouge tout de suite fait défiler la page, comme avant).",
             "Couleurs favorites : le menu se déplie dès que la souris passe sur la flèche ▾ ; un clic le garde ouvert.",
         ],
         "corrections": [
+            "Coller du texte dans une zone de texte en cours d'édition ne crée plus une deuxième zone en plus.",
+            "Copier-coller d'une zone de texte, d'une forme ou d'un groupe : l'élément se colle sous le curseur de la souris (coin haut-gauche), dans la page survolée, au lieu d'un endroit décalé au hasard. Ctrl+D garde le léger décalage.",
             "Couleurs prédéfinies : choisir une couleur dans la fenêtre du navigateur (Chromebook, écran tactile) recolore maintenant bien le texte, même quand le navigateur n'envoie que le choix final.",
         ],
     },
