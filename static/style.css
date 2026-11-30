@@ -891,3 +891,5 @@ body.pending-line .page { cursor: crosshair; }
   body.layout-rail:not(.phone)[data-view="doc"].has-thumbs .ctxbar:not(#findbar):not([hidden]) { left: auto; }
   body.layout-rail:not(.phone)[data-view="doc"].opts-off .ctxbar:not(#findbar) { display: none !important; }
 }
+
+body.panning, body.panning * { cursor: grabbing !important; user-select: none !important; }

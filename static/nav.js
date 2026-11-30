@@ -415,3 +415,20 @@ document.addEventListener("keydown", (e) => {
   else if (k === "w") fitWidthNow();
   else if (e.key === "?") toggleHelp();
 });
+
+
+// ---------- Clic molette maintenu + glisser = se déplacer dans la page (comme une main) ----------
+(function () {
+  const view = document.getElementById("viewer");
+  view.addEventListener("mousedown", (e) => {
+    if (e.button !== 1) return;
+    e.preventDefault(); // pas de défilement automatique du navigateur
+    let x = e.clientX, y = e.clientY;
+    document.body.classList.add("panning");
+    const move = (m) => { window.scrollBy(x - m.clientX, y - m.clientY); x = m.clientX; y = m.clientY; };
+    const up = () => { document.body.classList.remove("panning"); window.removeEventListener("mousemove", move, true); window.removeEventListener("mouseup", up, true); };
+    window.addEventListener("mousemove", move, true);
+    window.addEventListener("mouseup", up, true);
+  });
+  view.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
+})();
