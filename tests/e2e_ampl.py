@@ -11,7 +11,7 @@ with sync_playwright() as p:
     cmd('liste'); t0 = pg.locator('[data-ampl]').inner_text(); assert 'commande inconnue : liste' in t0, t0  # verrouillé par défaut
     cmd('aide'); t0 = pg.locator('[data-ampl]').inner_text(); assert 'citation' in t0 and 'coller N' not in t0, t0
     cmd('date'); cmd('de 6'); assert '🎲' in pg.locator('[data-ampl]').inner_text()
-    cmd('7274'); assert 'déverrouillées' in pg.locator('[data-ampl]').inner_text()
+    cmd('7274'); assert 'mode mémo activé' in pg.locator('[data-ampl]').inner_text()
     cmd('aide'); assert 'coller N' in pg.locator('[data-ampl]').inner_text() and 'Ctrl+Alt+1' in pg.locator('[data-ampl]').inner_text()
     cmd('ajouter test | Salut le monde'); cmd('liste')
     assert 'test' in pg.locator('[data-ampl]').inner_text()
@@ -32,5 +32,5 @@ with sync_playwright() as p:
     ed.click(); pg.keyboard.press('End'); pg.keyboard.press('Control+Alt+1'); pg.wait_for_timeout(300)
     assert pg.locator('[data-ampl]').count() == 0
     pg.keyboard.type('w' * 14); pg.wait_for_timeout(300); t4 = ed.inner_text(); assert t4.count('Salut le monde') == 4 and 'www' not in t4, t4
-    pg.keyboard.press('Control+Alt+k'); pg.wait_for_selector('[data-ampl] input'); cmd('7274'); assert 'verrouillées' in pg.locator('[data-ampl]').inner_text().split('déverrouillées')[-1]; cmd('liste'); assert 'commande inconnue : liste' in pg.locator('[data-ampl]').inner_text().split('verrouillées')[-1]
+    pg.keyboard.press('Control+Alt+k'); pg.wait_for_selector('[data-ampl] input'); cmd('7274'); assert 'mode mémo désactivé' in pg.locator('[data-ampl]').inner_text(); cmd('liste'); assert 'commande inconnue : liste' in pg.locator('[data-ampl]').inner_text().split('mode mémo désactivé')[-1]
     print('erreurs', errs); assert not errs; print('OK'); br.close()
