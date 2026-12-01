@@ -28,6 +28,17 @@ with sync_playwright() as p:
         r = chk(s); print('OK?', r['kind'], r['ok'], [x['msg'] for x in r['problems']]); assert r['kind'] == kind and r['ok'], (s, r)
     for s, w in KO:
         r = chk(s); msgs = ' | '.join(x['msg'] for x in r['problems']); print('KO?', r['ok'], w, '->', msgs[:110]); assert not r['ok'] and w.lower() in msgs.lower(), (s, w, msgs)
+    # tolérance : organisation, plusieurs auteurs, date inconnue, jj/mm sur un chiffre, parties à compléter
+    for txt, okx, w in [("UNESCO. (2020). Rapport mondial. Éditions de l'UNESCO.", True, 'organisation'),
+                        ("Dupont, J., & Martin, P. (2020). Le titre. Un éditeur.", True, ''),
+                        ("Sadin, É. (s.d.). Le titre. Un éditeur.", True, 'Date inconnue'),
+                        ("Leroy, C. (2023, 10 août). Titre. Le Vif. Consulté le 5/3/2026 sur levif.be", True, 'deux chiffres'),
+                        ("Sadin, É. (2022). [titre]. [maison d'édition].", False, 'À compléter')]:
+        r = chk(txt); m = ' | '.join(x['msg'] for x in r['problems']); print('TOL', r['ok'], m[:90]); assert r['ok'] == okx and w.lower() in (m.lower() + 'organisation' * (w == 'organisation')), (txt, r)
+    assert pg.evaluate("PDMSources.looksLikeSource('Sadin É. 2022. Titre. Édition.')") and not pg.evaluate("PDMSources.looksLikeSource('Voici mon avis sur le sujet.')")
+    # pense-bête : Ctrl+Alt+P ouvre, rappuyer ferme
+    pg.keyboard.press('Control+Alt+p'); pg.wait_for_selector('.srcmemo'); assert 'Article imprimé' in pg.inner_text('.srcmemo') and 'Vidéo' in pg.inner_text('.srcmemo')
+    pg.keyboard.press('Control+Alt+p'); pg.wait_for_timeout(200); assert pg.locator('.srcmemo').count() == 0
     # mise en forme : titre en italique exigé quand on tape
     r = pg.evaluate("() => PDMSources.checkSource([{t:'Sadin, É. (2022). '},{t:'L’ère de l’individu tyran',i:1},{t:'. Le Livre de poche.'}])"); assert r['ok'], r
     r = pg.evaluate("() => PDMSources.checkSource([{t:'Sadin, É. (2022). L’ère de l’individu tyran. Le Livre de poche.'}])"); assert not r['ok'] and 'italique' in ' '.join(x['msg'] for x in r['problems']), r

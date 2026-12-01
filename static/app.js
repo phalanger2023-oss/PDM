@@ -2204,6 +2204,7 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "KeyS") { e.preventDefault(); e.stopPropagation(); runSourceCheck(); }
   else if (e.code === "KeyC") { e.preventDefault(); e.stopPropagation(); setSpellMode("all"); }
   else if (e.code === "KeyX") { e.preventDefault(); e.stopPropagation(); setSpellMode("off"); }
+  else if (e.code === "KeyP") { e.preventDefault(); e.stopPropagation(); PDMSources.penseBete(); }
 }, true);
 
 function deleteMulti() {
