@@ -865,7 +865,7 @@ function buildBox(tb, idle = false) {
   // navigateur) le reconnaissent et peuvent y corriger le texte.
   const ed = el("div", "ed");
   ed.contentEditable = idle ? "false" : "true";
-  ed.spellcheck = false;   // le correcteur ne s'active que dans la zone sélectionnée (voir select)
+  ed.spellcheck = spellMode === "all" && !idle;   // par défaut, le correcteur ne s'active que dans la zone sélectionnée (voir select) ; Ctrl+Alt+C / Ctrl+Alt+X : partout / nulle part
   ed.lang = "fr";
   ed.setAttribute("role", "textbox");
   ed.setAttribute("aria-multiline", "true");
@@ -1066,7 +1066,7 @@ function select(tb) {
   boxEls.forEach((box, t) => {
     box.classList.toggle("selected", t === tb);
     const ed = box.querySelector(".ed");
-    if (ed) ed.spellcheck = t === tb && !box.classList.contains("idle"); // correcteur : seulement la zone choisie
+    if (ed) ed.spellcheck = spellFor(t === tb, box); // correcteur : seulement la zone choisie (sauf si on l'a forcé partout / nulle part)
   });
   updateSelectionButtons();
   syncControls(tb || defaults);
@@ -2151,6 +2151,51 @@ document.addEventListener("contextmenu", (e) => {
 document.addEventListener("mousedown", (e) => { if (alignPop && !e.target.closest(".alignmenu")) closeAlignMenu(); }, true);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAlignMenu(); }, true);
 window.addEventListener("scroll", closeAlignMenu, { passive: true });
+
+// ---------- Correcteur orthographique du navigateur : Ctrl+Alt+C = activé dans toutes les zones, Ctrl+Alt+X = désactivé partout ----------
+let spellMode = "zone"; // "zone" (défaut : la zone choisie) | "all" | "off"
+const spellFor = (isSel, box) => !box.classList.contains("idle") && (spellMode === "all" || (spellMode === "zone" && isSel));
+function setSpellMode(m) {
+  spellMode = m;
+  boxEls.forEach((box, t) => { const ed = box.querySelector(".ed"); if (ed) { ed.spellcheck = spellFor(t === selected, box); ed.lang = "fr"; } });
+  // un petit coup de focus fait réafficher (ou effacer) les soulignements du navigateur et des extensions de correction
+  const a = document.activeElement; if (a && a.classList && a.classList.contains("ed")) { const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null; a.blur(); a.focus(); if (r) { sel.removeAllRanges(); sel.addRange(r); } }
+  notify(m === "all" ? "Correcteur activé dans toutes les zones de texte" : m === "off" ? "Correcteur désactivé" : "Correcteur : zone sélectionnée seulement", "ok", 1600);
+}
+
+// ---------- Vérification des sources (Ctrl+Alt+S) : compare chaque référence aux modèles du cours ----------
+let srcPanel = null;
+const elT = (tag, cls, text) => { const e = el(tag, cls); e.textContent = text; return e; };
+const closeSrcPanel = () => { if (srcPanel) { srcPanel.remove(); srcPanel = null; } };
+function runSourceCheck() {
+  if (srcPanel) { closeSrcPanel(); return; }
+  if (!window.PDMSources) return;
+  syncTextFromDom();
+  const zones = selected && !selected.deleted ? [selected] : textboxes.filter((t) => !t.deleted), found = [];
+  for (const tb of zones) for (const p of tb.paras || []) { const s = p.map((r) => r.t).join(""); if (PDMSources.looksLikeSource(s)) found.push({ s: s.trim(), r: PDMSources.checkSource(p) }); }
+  const pan = el("div", "srcpanel"); pan.setAttribute("role", "dialog"); pan.setAttribute("aria-label", "Vérification des sources");
+  const head = el("div", "srchead"), x = el("button", "srcx"); x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", "Fermer"); x.addEventListener("click", closeSrcPanel);
+  const bad = found.filter((f) => !f.r.ok).length;
+  head.append(elT("strong", "", found.length ? `Sources : ${found.length - bad} conforme(s), ${bad} à corriger` : "Aucune source détectée"), x); pan.appendChild(head);
+  if (!found.length) pan.appendChild(elT("p", "srcnone", selected ? "Dans cette zone, aucune ligne ne ressemble à « Nom, I. (Année). … »." : "Sélectionne la zone qui contient tes sources (ou ne sélectionne rien pour vérifier tout le document)."));
+  for (const f of found) {
+    const it = el("div", "srcitem " + (f.r.ok ? "ok" : "ko")), t = el("div", "srcline");
+    t.append(elT("span", "srcmark", f.r.ok ? "✔" : "✖"), elT("span", "srckind", f.r.label), elT("span", "srctxt", f.s.length > 90 ? f.s.slice(0, 88) + "…" : f.s));
+    it.appendChild(t);
+    if (f.r.ok && !f.r.problems.length) it.appendChild(elT("div", "srcmsg ok", "Conforme au modèle."));
+    for (const p of f.r.problems) it.appendChild(elT("div", "srcmsg " + p.lvl, (p.lvl === "err" ? "• " : "⚠ ") + p.msg));
+    if (!f.r.ok) it.appendChild(elT("div", "srcmodel", "Modèle : " + f.r.modele));
+    pan.appendChild(it);
+  }
+  document.body.appendChild(pan); srcPanel = pan;
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && srcPanel) closeSrcPanel();
+  if (!(e.ctrlKey && e.altKey) || e.metaKey || document.body.dataset.view !== "doc") return;
+  if (e.code === "KeyS") { e.preventDefault(); e.stopPropagation(); runSourceCheck(); }
+  else if (e.code === "KeyC") { e.preventDefault(); e.stopPropagation(); setSpellMode("all"); }
+  else if (e.code === "KeyX") { e.preventDefault(); e.stopPropagation(); setSpellMode("off"); }
+}, true);
 
 function deleteMulti() {
   const n = multi.length;
