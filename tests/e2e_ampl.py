@@ -32,5 +32,9 @@ with sync_playwright() as p:
     ed.click(); pg.keyboard.press('End'); pg.keyboard.press('Control+Alt+1'); pg.wait_for_timeout(300)
     assert pg.locator('[data-ampl]').count() == 0
     pg.keyboard.type('w' * 14); pg.wait_for_timeout(300); t4 = ed.inner_text(); assert t4.count('Salut le monde') == 4 and 'www' not in t4, t4
+    pg.wait_for_timeout(1200); ed.click(); pg.keyboard.press('Control+End')
+    for _ in range(3): pg.keyboard.press('Control+Alt+1')
+    pg.wait_for_timeout(300); t5 = ed.inner_text(); assert t5.count('Salut le monde') == 5, t5  # 3 appuis rapides = collée d'un coup
+    pg.keyboard.type('zz'); pg.wait_for_timeout(200); assert 'zz' in ed.inner_text()  # le fantôme est bien arrêté
     pg.keyboard.press('Control+Alt+k'); pg.wait_for_selector('[data-ampl] input'); cmd('7274'); assert 'mode mémo désactivé' in pg.locator('[data-ampl]').inner_text(); cmd('liste'); assert 'commande inconnue : liste' in pg.locator('[data-ampl]').inner_text().split('mode mémo désactivé')[-1]
     print('erreurs', errs); assert not errs; print('OK'); br.close()
