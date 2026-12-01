@@ -911,3 +911,9 @@ body.panning, body.panning * { cursor: grabbing !important; user-select: none !i
 .srckind { font-weight: 600; white-space: nowrap; } .srctxt { opacity: .8; overflow-wrap: anywhere; }
 .srcmsg { margin: 4px 0 0 22px; } .srcmsg.err { color: var(--danger, #c0392b); } .srcmsg.warn { color: #a66a00; } .srcmsg.ok { color: #2e8b3d; }
 .srcmodel { margin: 6px 0 0 22px; font-size: .92em; opacity: .75; } .srcnone { margin: 4px 0; }
+
+.srcfix { margin: 8px 0 2px 22px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: var(--radius); }
+.srcfixrow { margin-bottom: 6px; } .srcfixsel { font: inherit; padding: 2px 4px; }
+.srcprop { padding: 6px 8px; background: var(--hover); border-radius: 6px; overflow-wrap: anywhere; } .srcprop mark { background: #ffb34766; color: inherit; border-radius: 3px; padding: 0 2px; }
+.srcfixinfo .srcmsg { margin-left: 0; } .srcfixbtns { display: flex; gap: 8px; margin-top: 8px; }
+.srcbtn { font: inherit; padding: 4px 10px; border: 1px solid var(--border); background: var(--surface); color: inherit; border-radius: 6px; cursor: pointer; } .srcbtn:hover { background: var(--hover); } .srcbtn.primary { border-color: var(--accent); } .srcbtn:disabled { opacity: .6; cursor: default; }

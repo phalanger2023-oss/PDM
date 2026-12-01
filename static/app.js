@@ -2167,12 +2167,18 @@ function setSpellMode(m) {
 let srcPanel = null;
 const elT = (tag, cls, text) => { const e = el(tag, cls); e.textContent = text; return e; };
 const closeSrcPanel = () => { if (srcPanel) { srcPanel.remove(); srcPanel = null; } };
+function replaceSource(tb, k, parts) { // remplace le paragraphe k de la zone par la version corrigée
+  const box = boxEls.get(tb); if (!box) return;
+  const ed = box.querySelector(".ed"); if (!ed) return;
+  const paras = (tb.paras || []).map((p, i) => (i === k ? parts : p));
+  ed.innerHTML = parasToHtml(paras); syncBox(tb, box);
+}
 function runSourceCheck() {
   if (srcPanel) { closeSrcPanel(); return; }
   if (!window.PDMSources) return;
   syncTextFromDom();
   const zones = selected && !selected.deleted ? [selected] : textboxes.filter((t) => !t.deleted), found = [];
-  for (const tb of zones) for (const p of tb.paras || []) { const s = p.map((r) => r.t).join(""); if (PDMSources.looksLikeSource(s)) found.push({ s: s.trim(), r: PDMSources.checkSource(p) }); }
+  for (const tb of zones) (tb.paras || []).forEach((p, k) => { const s = p.map((r) => r.t).join(""); if (PDMSources.looksLikeSource(s)) found.push({ s: s.trim(), r: PDMSources.checkSource(p), tb, k, runs: p }); });
   const pan = el("div", "srcpanel"); pan.setAttribute("role", "dialog"); pan.setAttribute("aria-label", "Vérification des sources");
   const head = el("div", "srchead"), x = el("button", "srcx"); x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", "Fermer"); x.addEventListener("click", closeSrcPanel);
   const bad = found.filter((f) => !f.r.ok).length;
@@ -2184,7 +2190,10 @@ function runSourceCheck() {
     it.appendChild(t);
     if (f.r.ok && !f.r.problems.length) it.appendChild(elT("div", "srcmsg ok", "Conforme au modèle."));
     for (const p of f.r.problems) it.appendChild(elT("div", "srcmsg " + p.lvl, (p.lvl === "err" ? "• " : "⚠ ") + p.msg));
-    if (!f.r.ok) it.appendChild(elT("div", "srcmodel", "Modèle : " + f.r.modele));
+    if (!f.r.ok) {
+      it.appendChild(elT("div", "srcmodel", "Modèle : " + f.r.modele));
+      it.appendChild(PDMSources.fixUI(f.runs, { onReplace: (parts) => replaceSource(f.tb, f.k, parts) }));
+    }
     pan.appendChild(it);
   }
   document.body.appendChild(pan); srcPanel = pan;
