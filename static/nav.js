@@ -413,7 +413,6 @@ document.addEventListener("keydown", (e) => {
   if (tools[k]) { e.preventDefault(); setMode(tools[k]); }
   else if (k === "p") toggleThumbs();
   else if (k === "w") fitWidthNow();
-  else if (e.key === "?") toggleHelp();
 });
 
 
