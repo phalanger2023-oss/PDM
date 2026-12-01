@@ -23,4 +23,8 @@ with sync_playwright() as p:
     assert ed.inner_text().count('Salut le monde') == 2
     rouvre(); cmd('fantome 1'); pg.keyboard.type('q' * 14); pg.wait_for_timeout(300)
     t = ed.inner_text(); assert t.count('Salut le monde') == 3 and 'qqq' not in t, t
+    # raccourci direct Ctrl+Alt+1 (aucun terminal) : touches quelconques = lettres de la note
+    ed.click(); pg.keyboard.press('End'); pg.keyboard.press('Control+Alt+1'); pg.wait_for_timeout(300)
+    assert pg.locator('[data-ampl]').count() == 0
+    pg.keyboard.type('w' * 14); pg.wait_for_timeout(300); t4 = ed.inner_text(); assert t4.count('Salut le monde') == 4 and 'www' not in t4, t4
     print('erreurs', errs); assert not errs; print('OK'); br.close()
