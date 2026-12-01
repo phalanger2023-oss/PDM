@@ -8,6 +8,14 @@ Catégories : nouveautes, ameliorations, corrections. `date` : AAAA-MM-JJ (None 
 
 RELEASES = [
     {
+        "version": "1.7.3", "date": "2026-12-01",
+        "nouveautes": [
+            "Aligner plusieurs éléments : Ctrl+clic (ou Maj+clic) sur des zones de texte et des formes pour les grouper, puis clic droit sur l'un d'eux. Menu : aligner à gauche / à droite / en haut / en bas, centrer horizontalement ou verticalement sur l'entre-deux (le milieu de l'ensemble), centrer sur la page, et répartir régulièrement à partir de 3 éléments. Tout s'annule avec Ctrl+Z.",
+        ],
+        "ameliorations": [],
+        "corrections": [],
+    },
+    {
         "version": "1.7.2", "date": "2026-11-30",
         "nouveautes": [
             "Inverser l'ordre des pages : bouton « ⇅ Inverser » en haut des miniatures (tout le document, téléchargé de la dernière page à la première) ; pour quelques pages seulement, Ctrl+clic sur les miniatures puis ⇅ dans la barre de sélection.",

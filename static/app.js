@@ -893,7 +893,8 @@ function buildBox(tb, idle = false) {
   } else {
     box.addEventListener("mousedown", (ev) => {
       if (currentMode() === "erase") { ev.preventDefault(); ev.stopPropagation(); textboxes = textboxes.filter((x) => x !== tb); if (selected === tb) selected = null; markDirty(); redraw(); return; }
-      if (ev.shiftKey) { ev.preventDefault(); toggleMulti(tb); return; } select(tb);
+      if (ev.button === 2 && multi.includes(tb)) return; // clic droit sur un élément du groupe : on garde la sélection (menu d'alignement)
+      if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { ev.preventDefault(); toggleMulti(tb); return; } select(tb);
     });
     ed.addEventListener("focus", () => { select(tb); box.classList.add("editing"); });
     ed.addEventListener("blur", () => box.classList.remove("editing"));
@@ -984,7 +985,7 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => boxE
 // Déplacer (poignée ✥) ou redimensionner (poignée en bas à droite) à la souris
 function dragHandle(handle, tb, kind) {
   handle.addEventListener("pointerdown", (ev) => {
-    if (handle.classList.contains("tb") && (handle.classList.contains("editing") || ev.shiftKey || currentMode() === "erase" || ev.target.closest(".tb-grip, .tb-edge, .tb-top, .tb-bottom, .tb-corner, .tb-resize"))) return; // la zone elle-même : on ne la déplace que si on n'écrit pas dedans
+    if (handle.classList.contains("tb") && (handle.classList.contains("editing") || ev.shiftKey || ev.ctrlKey || ev.metaKey || (ev.button === 2 && multi.includes(tb)) || currentMode() === "erase" || ev.target.closest(".tb-grip, .tb-edge, .tb-top, .tb-bottom, .tb-corner, .tb-resize"))) return; // la zone elle-même : on ne la déplace que si on n'écrit pas dedans
     ev.preventDefault(); ev.stopPropagation();
     select(tb);
     handle.setPointerCapture(ev.pointerId);
@@ -1046,7 +1047,7 @@ function toggleMulti(it) {
   if (i >= 0) multi.splice(i, 1); else multi.push(it);
   if (multi.length > 1 && document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); // les raccourcis agissent sur le groupe, pas sur le texte
   paintMulti();
-  notify(multi.length > 1 ? `${multi.length} éléments sélectionnés (Ctrl+C copier, Suppr effacer)` : "Maj + clic : ajouter d'autres éléments", "ok", 1800);
+  notify(multi.length > 1 ? `${multi.length} éléments sélectionnés (Ctrl+C copier, Suppr effacer, clic droit : aligner)` : "Ctrl (ou Maj) + clic : ajouter d'autres éléments", "ok", 1800);
 }
 
 // Sélection d'une zone : la barre de mise en page reflète alors ses réglages
@@ -1583,7 +1584,7 @@ function startShape(ev, pi) {
 function startShapeMove(ev, s) {
   if (ev.button !== 0) return;
   ev.preventDefault(); ev.stopPropagation();
-  if (ev.shiftKey) { toggleMulti(s); return; }
+  if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { toggleMulti(s); return; }
   if (currentMode() === "erase") { // mode Supprimer : le clic efface la forme ou le trait
     shapes = shapes.filter((x) => x !== s); if (selectedShape === s) selectedShape = null;
     renderShapes(s.page - 1); markDirty(); updateCounters();
@@ -2099,6 +2100,58 @@ function pasteElement(offset = 14) {
   elClip.data = JSON.parse(JSON.stringify(c));
   return true;
 }
+// ---------- Alignement de plusieurs éléments (Ctrl/Maj + clic pour grouper, puis clic droit sur l'un d'eux) ----------
+const bboxOf = (c) => ({ l: Math.min(c.x0, c.x1), r: Math.max(c.x0, c.x1), t: Math.min(c.y0, c.y1), b: Math.max(c.y0, c.y1) });
+function alignMulti(how) {
+  const items = multi.filter((m) => textboxes.includes(m) || shapes.includes(m)); if (items.length < 2) return;
+  if (new Set(items.map((m) => m.page)).size > 1) { notify("Les éléments doivent être sur la même page pour être alignés", "error", 2500); return; }
+  const bb = items.map(bboxOf), L = Math.min(...bb.map((o) => o.l)), R = Math.max(...bb.map((o) => o.r)), T = Math.min(...bb.map((o) => o.t)), B = Math.max(...bb.map((o) => o.b));
+  const pd = pages[items[0].page - 1]?.div, PW = pd ? pd.offsetWidth / SCALE : R, PH = pd ? pd.offsetHeight / SCALE : B;
+  const d = items.map(() => [0, 0]);
+  items.forEach((m, i) => { const o = bb[i], cx = (o.l + o.r) / 2, cy = (o.t + o.b) / 2; // « entre-deux » = le centre du rectangle qui englobe tout le groupe
+    if (how === "left") d[i][0] = L - o.l; else if (how === "right") d[i][0] = R - o.r; else if (how === "hcenter") d[i][0] = (L + R) / 2 - cx;
+    else if (how === "top") d[i][1] = T - o.t; else if (how === "bottom") d[i][1] = B - o.b; else if (how === "vcenter") d[i][1] = (T + B) / 2 - cy;
+    else if (how === "pagex") d[i][0] = PW / 2 - cx; else if (how === "pagey") d[i][1] = PH / 2 - cy; });
+  if ((how === "hdist" || how === "vdist") && items.length >= 3) { // espacements égaux, premier et dernier ne bougent pas
+    const h = how === "hdist", ord = items.map((_, i) => i).sort((a, b) => (h ? bb[a].l - bb[b].l : bb[a].t - bb[b].t));
+    const size = (i) => (h ? bb[i].r - bb[i].l : bb[i].b - bb[i].t), start = (i) => (h ? bb[i].l : bb[i].t);
+    const span = (h ? Math.max(...bb.map((o) => o.r)) - L : Math.max(...bb.map((o) => o.b)) - T), gap = (span - ord.reduce((a, i) => a + size(i), 0)) / (ord.length - 1);
+    let pos = h ? L : T; ord.forEach((i) => { d[i][h ? 0 : 1] = pos - start(i); pos += size(i) + gap; });
+  }
+  if (!d.some(([x, y]) => Math.abs(x) > 0.01 || Math.abs(y) > 0.01)) { notify("Déjà alignés", "ok", 1200); return; }
+  items.forEach((m, i) => shiftEl(m, d[i][0], d[i][1]));
+  markDirty(); redraw(); paintMulti();
+}
+let alignPop = null;
+const closeAlignMenu = () => { if (alignPop) { alignPop.remove(); alignPop = null; } };
+document.addEventListener("contextmenu", (e) => {
+  if (multi.length < 2 || document.body.dataset.view !== "doc") return;
+  const pd = e.target.closest?.(".page"); if (!pd) return;
+  const pi = pages.findIndex((p) => p.div === pd) + 1, r = pd.getBoundingClientRect(), x = (e.clientX - r.left) / SCALE, y = (e.clientY - r.top) / SCALE;
+  if (!multi.some((m) => m.page === pi && x >= bboxOf(m).l - 4 && x <= bboxOf(m).r + 4 && y >= bboxOf(m).t - 4 && y <= bboxOf(m).b + 4)) return; // clic droit loin du groupe : menu habituel
+  e.preventDefault(); e.stopPropagation(); closeAlignMenu();
+  const n = multi.length, defs = [
+    ["h", "Aligner à gauche", "left"], ["h", "Centrer horizontalement (entre-deux)", "hcenter"], ["h", "Aligner à droite", "right"],
+    ["v", "Aligner en haut", "top"], ["v", "Centrer verticalement (entre-deux)", "vcenter"], ["v", "Aligner en bas", "bottom"],
+    ["p", "Centrer sur la page (horizontal)", "pagex"], ["p", "Centrer sur la page (vertical)", "pagey"],
+    ...(n >= 3 ? [["d", "Répartir horizontalement", "hdist"], ["d", "Répartir verticalement", "vdist"]] : []),
+  ];
+  const pop = el("div", "alignmenu"); pop.setAttribute("role", "menu");
+  let last = "";
+  for (const [g, label, how] of defs) {
+    if (last && g !== last) pop.appendChild(el("div", "alignsep")); last = g;
+    const b = el("button", "alignitem"); b.type = "button"; b.setAttribute("role", "menuitem"); b.textContent = label; b.dataset.how = how;
+    b.addEventListener("click", () => { closeAlignMenu(); alignMulti(how); });
+    pop.appendChild(b);
+  }
+  document.body.appendChild(pop); alignPop = pop;
+  const w = pop.offsetWidth, hh = pop.offsetHeight;
+  pop.style.left = Math.max(4, Math.min(e.clientX, innerWidth - w - 4)) + "px"; pop.style.top = Math.max(4, Math.min(e.clientY, innerHeight - hh - 4)) + "px";
+}, true);
+document.addEventListener("mousedown", (e) => { if (alignPop && !e.target.closest(".alignmenu")) closeAlignMenu(); }, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAlignMenu(); }, true);
+window.addEventListener("scroll", closeAlignMenu, { passive: true });
+
 function deleteMulti() {
   const n = multi.length;
   textboxes = textboxes.filter((t) => !multi.includes(t));
@@ -2162,8 +2215,8 @@ document.addEventListener("touchend", (e) => { if (e.touches.length < 2) pinch =
 // Clic ailleurs : on désélectionne et on ferme les fenêtres
 document.addEventListener("mousedown", (ev) => {
   const t = ev.target;
-  if (multi.length && !ev.shiftKey && !t.closest(".ctxbar, #layerline") && !t.closest(".tb") && !t.closest(".hit")) clearMulti();
-  if (!t.closest(".tb") && !t.closest(".ctxbar, #layerline") && !t.closest(".ni") && selected) {
+  if (multi.length && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !(ev.button === 2 && t.closest(".page")) && !t.closest(".ctxbar, #layerline, .alignmenu") && !t.closest(".tb") && !t.closest(".hit")) clearMulti();
+  if (!t.closest(".tb") && !t.closest(".ctxbar, #layerline, .alignmenu") && !t.closest(".ni") && selected) {
     const was = selected;
     select(null);
     if (was.native && was.active && !was.changed) { was.active = false; redrawQuiet(); } // pas touché : on revient à l'original
