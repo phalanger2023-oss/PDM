@@ -8,9 +8,9 @@
   --bg: #f7f7f5;                   /* fond de l'application (autour des pages) */
   --surface: #ffffff;              /* barres, cartes, fenêtres */
   --text: #37352f;
-  --accent: #37352f;               /* accent par défaut : graphite (réglable) */
+  --accent: #2383e2;               /* accent par défaut : bleu de DeepWell (réglable) */
   --accent-contrast: #ffffff;
-  --sel: #37352f;                  /* contours sur la page PDF : doivent rester visibles sur du blanc */
+  --sel: #2383e2;                  /* contours sur la page PDF : doivent rester visibles sur du blanc */
   --danger: #c4554d;
   --surface-2: color-mix(in srgb, var(--text) 4%, var(--surface));
   --border: color-mix(in srgb, var(--text) 12%, var(--surface));
@@ -19,7 +19,7 @@
   --muted: color-mix(in srgb, var(--text) var(--mute-mix), var(--surface));
   --shadow: 0 1px 3px rgba(15, 15, 15, .12), 0 0 0 1px rgba(15, 15, 15, .05);
   --shadow-lg: 0 10px 28px rgba(15, 15, 15, .14), 0 0 0 1px rgba(15, 15, 15, .06);
-  --radius: 4px;
+  --radius: 6px;
   --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, "Apple Color Emoji", Arial, sans-serif;
 }
 /* Thème sombre : suit l'ordinateur par défaut... */
@@ -27,7 +27,7 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #191919; --surface: #252525; --text: #e6e6e4;
-    --accent: #ebebe9; --accent-contrast: #191919; --sel: #e07b39; --danger: #e5776f; --mute-mix: 58%;
+    --accent: #4d9bf0; --accent-contrast: #101820; --sel: #4d9bf0; --danger: #e5776f; --mute-mix: 58%;
     --shadow: 0 1px 3px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .05);
     --shadow-lg: 0 10px 28px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .06);
   }
@@ -36,7 +36,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #191919; --surface: #252525; --text: #e6e6e4;
-  --accent: #ebebe9; --accent-contrast: #191919; --sel: #e07b39; --danger: #e5776f; --mute-mix: 58%;
+  --accent: #4d9bf0; --accent-contrast: #101820; --sel: #4d9bf0; --danger: #e5776f; --mute-mix: 58%;
   --shadow: 0 1px 3px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .05);
   --shadow-lg: 0 10px 28px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .06);
 }
@@ -923,3 +923,34 @@ body.panning, body.panning * { cursor: grabbing !important; user-select: none !i
 .srcmemo .srcx { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; padding: 2px 6px; }
 .srcmemoitem { padding: 5px 0; border-top: 1px solid var(--border); } .srcmemokind { font-weight: 700; } .srcmemomodel { opacity: .75; } .srcmemoex { margin-top: 2px; overflow-wrap: anywhere; }
 .srcmemotips { margin: 6px 0 4px; padding-left: 18px; } .srcmemofoot { opacity: .6; font-size: 11.5px; margin-top: 4px; }
+
+/* Rotation des zones et des formes */
+.tb-rot, .sh-rot { position: absolute; width: 22px; height: 22px; margin: 0 0 0 -11px; border-radius: 50%; background: var(--surface, #fff); border: 1px solid var(--sel, #2383e2); color: var(--sel, #2383e2); font-size: 14px; line-height: 20px; text-align: center; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+.tb-rot { left: 50%; top: -34px; display: none; } .tb.selected .tb-rot { display: block; } .tb.native .tb-rot { display: none !important; }
+.sh-rot { margin-top: -11px; pointer-events: auto; z-index: 5; }
+
+/* Menu clic droit des pages */
+.pgmenu { position: fixed; z-index: 400; min-width: 210px; padding: 4px; background: var(--surface, #fff); border: 1px solid var(--line, #ddd); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.pgitem { display: block; width: 100%; text-align: left; padding: 7px 10px; border: 0; background: none; border-radius: 6px; font: inherit; color: inherit; cursor: pointer; }
+.pgitem:hover { background: color-mix(in srgb, var(--sel, #2383e2) 12%, transparent); } .pgitem.danger { color: #e03131; }
+
+
+/* ---------- Nouveau look : plus proche de DeepWell (accent bleu, états actifs teintés, coins doux, survols fluides) ---------- */
+.tool, .btn, .seg-btn, .thumb, .pgitem, .alignitem { transition: background-color .12s ease, color .12s ease, border-color .12s ease, box-shadow .12s ease; }
+.tool.toggle[aria-pressed="true"], body[data-mode] .seg input:checked + span {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--surface));
+}
+.tool.primary, .btn.primary { background: var(--accent); color: var(--accent-contrast); border-color: transparent; }
+.tool.primary:hover:not(:disabled), .btn.primary:hover { filter: brightness(1.08); opacity: 1; }
+.topbar { box-shadow: 0 1px 0 var(--border), 0 4px 12px rgba(15, 15, 15, .03); }
+.toolbar { gap: 6px; padding: 5px 12px; }
+.ctxbar { background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+.thumbs { background: color-mix(in srgb, var(--text) 3%, var(--bg)); }
+.thumb { border-radius: 6px; } .thumb.sel, .thumb.current, .thumb[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.page { box-shadow: 0 1px 3px rgba(15, 15, 15, .10), 0 8px 24px rgba(15, 15, 15, .06); }
+.status { font-size: .82em; opacity: .85; }
+.layerline { opacity: .9; } .layerline:hover { opacity: 1; }
+.pgmenu, .alignmenu, .popover { border-radius: 8px; box-shadow: var(--shadow-lg); }
+.rubber { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+@media (max-width: 700px) { .tool { width: calc(38px * var(--ui)); height: calc(38px * var(--ui)); } .toolbar { gap: 4px; padding: 4px 8px; } }

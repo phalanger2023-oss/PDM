@@ -10,6 +10,7 @@ Format du texte riche (le même côté navigateur et côté Python) :
 """
 import io
 import os
+import math
 import re
 import statistics
 
@@ -291,6 +292,18 @@ def write_text_annot(doc, page, rect, paras, style, ctx):
     return a
 
 
+def rotate_annot(a, rot, ctx):
+    """Zone tournée de « rot » degrés (sens horaire) autour de son centre : le rectangle devient la boîte englobante, la matrice de l'apparence fait le reste."""
+    if not rot:
+        return
+    r = a.rect
+    cx, cy, w, h = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.width, r.height
+    c, s = abs(math.cos(math.radians(rot))), abs(math.sin(math.radians(rot)))
+    bw, bh = w * c + h * s, w * s + h * c
+    a.set_rect(pymupdf.Rect(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2))
+    ctx.setdefault("rot", {})[a.xref] = rot
+
+
 def finalize_aps(doc, ctx):
     for xref, W, H, stream, used in ctx.get("pending", []):
         kind, val = doc.xref_get_key(xref, "AP/N")
@@ -300,7 +313,12 @@ def finalize_aps(doc, ctx):
         fonts = "".join(f"/F{k} {_font_obj(doc, ctx, k)} 0 R " for k in sorted(used))
         doc.xref_set_key(n, "Resources", f"<</Font<<{fonts}>>>>")
         doc.xref_set_key(n, "BBox", f"[0 0 {W:.3f} {H:.3f}]")
-        doc.xref_set_key(n, "Matrix", "[1 0 0 1 0 0]")
+        rot = ctx.get("rot", {}).get(xref, 0)
+        if rot:
+            c, sn = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+            doc.xref_set_key(n, "Matrix", f"[{c:.5f} {-sn:.5f} {sn:.5f} {c:.5f} 0 0]")  # horaire à l'écran = antihoraire dans le repère PDF (y vers le haut)
+        else:
+            doc.xref_set_key(n, "Matrix", "[1 0 0 1 0 0]")
         doc.update_stream(n, stream)
 
 

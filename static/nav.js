@@ -130,6 +130,7 @@ function buildThumbs() {
       if (ev.shiftKey && selLast) { const [lo, hi] = [Math.min(selLast, n), Math.max(selLast, n)]; for (let i = lo; i <= hi; i++) selPages.add(i); paintSel(); return; }
       goToPage(n);
     });
+    b.addEventListener("contextmenu", (ev) => { ev.preventDefault(); if (!selPages.has(n)) { selPages.clear(); paintSel(); } openPageMenu(ev, n); });
     const pin = el("button", "thumbpin");
     pin.dataset.n = n;
     pin.addEventListener("click", (e) => { e.stopPropagation(); togglePin(n); });
@@ -140,6 +141,45 @@ function buildThumbs() {
   refreshThumbLabels();
   markThumb();
 }
+
+// Clic droit sur une miniature : tourner, copier, dupliquer, supprimer, télécharger (Ctrl+clic pour en choisir plusieurs)
+function closePageMenu() { document.querySelectorAll(".pgmenu").forEach((m) => m.remove()); }
+async function pageOp(action, pagesList, deg) {
+  try {
+    await flushSave();
+    const r = await fetch(`/api/docs/${enc(docName)}/pages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, pages: pagesList, deg }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { notify(d.error || "Opération impossible", "err", 4000); return; }
+    const keep = docName; selPages.clear();
+    await openDoc(keep, null, true);
+    notify(action === "delete" ? "Pages supprimées" : action === "duplicate" ? "Pages dupliquées" : "Pages tournées", "ok", 2000);
+  } catch (e) { notify("Opération impossible", "err", 4000); }
+}
+async function copyPageImage(n) {
+  try {
+    const cv = document.querySelector(`.page:nth-of-type(${n}) canvas`) || pages[n - 1]?.div?.querySelector("canvas");
+    const blob = await new Promise((res) => cv.toBlob(res, "image/png"));
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    notify("Page copiée (image)", "ok", 1800);
+  } catch (e) { notify("Copie impossible sur ce navigateur", "err", 3000); }
+}
+function openPageMenu(ev, n) {
+  closePageMenu();
+  const list = selPages.size > 1 && selPages.has(n) ? [...selPages].sort((a, b) => a - b) : [n];
+  const lab = list.length > 1 ? `${list.length} pages` : `page ${n}`;
+  const m = el("div", "pgmenu"); m.setAttribute("role", "menu");
+  const item = (txt, fn, danger) => { const b = el("button", "pgitem" + (danger ? " danger" : "")); b.type = "button"; b.textContent = txt; b.addEventListener("click", () => { closePageMenu(); fn(); }); m.append(b); };
+  item("↻ Tourner à droite (90°)", () => pageOp("rotate", list, 90));
+  item("↺ Tourner à gauche (90°)", () => pageOp("rotate", list, 270));
+  if (list.length === 1) item("⧉ Copier la page (image)", () => copyPageImage(n));
+  item("➕ Dupliquer " + lab, () => pageOp("duplicate", list));
+  item("⬇ Télécharger " + lab, () => downloadPages(list));
+  item("🗑 Supprimer " + lab, () => { if (confirm(`Supprimer ${lab} du document ? (le PDF d'origine est conservé dans les brouillons)`)) pageOp("delete", list); }, true);
+  document.body.append(m);
+  m.style.left = Math.min(ev.clientX, innerWidth - m.offsetWidth - 8) + "px"; m.style.top = Math.min(ev.clientY, innerHeight - m.offsetHeight - 8) + "px";
+  setTimeout(() => { const off = (e) => { if (!m.contains(e.target)) { closePageMenu(); document.removeEventListener("mousedown", off, true); } }; document.addEventListener("mousedown", off, true); }, 0);
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePageMenu(); });
 
 const selPages = new Set(); let selLast = 0;
 function paintSel() {

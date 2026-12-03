@@ -8,6 +8,22 @@ Catégories : nouveautes, ameliorations, corrections. `date` : AAAA-MM-JJ (None 
 
 RELEASES = [
     {
+        "version": "1.8.0", "date": "2026-12-03",
+        "nouveautes": [
+            "Sélection multiple façon Canva : Ctrl (ou Maj) + glisser sur le vide d'une page trace un cadre qui sélectionne les zones de texte et les formes touchées ; en faire glisser une déplace tout le groupe d'un coup.",
+            "Rotation : une poignée ↻ apparaît au-dessus de la zone de texte ou de la forme sélectionnée (Maj : par pas de 15°, double-clic : remettre droit). Lignes, flèches et tracés tournent aussi. La rotation est conservée dans le PDF enregistré.",
+            "Clic droit sur une miniature de page : tourner à droite ou à gauche (90°), copier la page (image), dupliquer, supprimer, télécharger. Ctrl+clic ou Maj+clic pour en choisir plusieurs. Le PDF d'origine est copié dans les brouillons avant toute modification de pages, et les zones, formes et surlignages suivent la nouvelle numérotation.",
+            "Surlignage au doigt sur écran tactile : sélectionner le texte (appui prolongé) puis marquer une courte pause suffit à le surligner.",
+            "Nouveau look, plus proche de DeepWell : accent bleu, états actifs teintés, coins plus doux, survols fluides, miniatures et menus harmonisés (vos couleurs personnalisées restent prioritaires).",
+        ],
+        "ameliorations": [
+            "Les pages dont le PDF est lui-même tourné reçoivent maintenant les annotations au bon endroit (conversion vue ↔ page à l'enregistrement et à la lecture).",
+        ],
+        "corrections": [
+            "Surlignage : le texte des zones de texte ajoutées peut être surligné (il était ignoré).",
+        ],
+    },
+    {
         "version": "1.7.3", "date": "2026-12-01",
         "nouveautes": [
             "Vérification des sources (Ctrl+Alt+S) : compare chaque référence de la zone sélectionnée (ou de tout le document) aux 4 modèles du cours — livre, article imprimé, article d'internet, vidéo — et dit ✔ conforme ou ✖ avec ce qui ne va pas (point, parenthèse, date, « Consulté le jj/mm/aaaa sur », [vidéo], italique du titre…). Sans IA, tout se passe dans le navigateur. Pour une source fausse, une proposition corrigée est affichée (choix : livre, article imprimé, article d'internet, vidéo), à copier ou à mettre à la place du texte.",

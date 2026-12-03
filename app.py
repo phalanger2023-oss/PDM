@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import gzip
 import io
+import copy
 import json
 import os
 import re
@@ -64,7 +65,7 @@ class _UserDir:
 
 
 DOCS = _UserDir()
-# Le PDF d'origine n'est JAMAIS modifié. Votre travail en cours est un « brouillon » enregistré à part,
+# Le PDF d'origine n'est modifié que par les opérations sur les pages (tourner, dupliquer, supprimer : copie de sécurité faite avant). Votre travail en cours est un « brouillon » enregistré à part,
 # automatiquement ; le PDF final n'est fabriqué que quand vous le téléchargez.
 PROJECTS = _UserDir(".brouillons")  # un fichier .json par document (vos modifications en cours)
 CACHE = _UserDir(".cache")          # miniatures de la page d'accueil (recalculables à tout moment)
@@ -365,7 +366,7 @@ FONTS = {"helv", "tiro", "cour"} | set(pe.CUSTOM)  # sans empattement, serif, ma
 BOX_SHAPES = {"rect", "ellipse", "triangle"}
 SHAPES = BOX_SHAPES | {"line", "arrow", "pen"}
 MAX_PEN_POINTS = 4000
-DEFAULT_TEXT = {"font": "helv", "size": 14, "color": "#000000", "align": 0, "fill": None, "border": False, "lh": 1.2}
+DEFAULT_TEXT = {"font": "helv", "size": 14, "color": "#000000", "align": 0, "fill": None, "border": False, "lh": 1.2, "rot": 0}
 DEFAULT_HL = "#ffe000"
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
@@ -465,11 +466,11 @@ def read_annotations(doc):
                 v = a.vertices or []
                 rects = [list(pymupdf.Quad(*v[i:i + 4]).rect) for i in range(0, len(v) - 3, 4)]
                 stroke = a.colors.get("stroke")
-                highlights.append({"page": n, "rects": rects or [list(a.rect)],
-                                   "color": rgb_to_hex(stroke) if stroke else DEFAULT_HL})
+                highlights.append(transform_item({"page": n, "rects": rects or [list(a.rect)],
+                                                  "color": rgb_to_hex(stroke) if stroke else DEFAULT_HL}, "h", page, False))
             elif kind == "Text":
-                notes.append({"page": n, "x": a.rect.x0, "y": a.rect.y0,
-                              "text": a.info.get("content", "")})
+                notes.append(transform_item({"page": n, "x": a.rect.x0, "y": a.rect.y0,
+                                             "text": a.info.get("content", "")}, "n", page, False))
             elif kind == "FreeText":
                 style = {**DEFAULT_TEXT, **{k: v for k, v in (meta or {}).items() if k in DEFAULT_TEXT}}
                 r = a.rect
@@ -478,10 +479,10 @@ def read_annotations(doc):
                 elif style["border"]:  # annotation venue d'ailleurs : le trait déborde d'un demi-point
                     r = pymupdf.Rect(r.x0 + 0.5, r.y0 + 0.5, r.x1 - 0.5, r.y1 - 0.5)
                 paras = (meta or {}).get("paras") or pe.normalize_paras({"text": a.info.get("content", "")})
-                textboxes.append({"page": n, "x0": r.x0, "y0": r.y0, "x1": r.x1, "y1": r.y1,
-                                  "paras": paras, "z": zc, **style})
+                textboxes.append(transform_item({"page": n, "x0": r.x0, "y0": r.y0, "x1": r.x1, "y1": r.y1,
+                                                 "paras": paras, "z": zc, **style}, "t", page, False))
             else:  # Square, Circle, Line, Polygon
-                if kind in ("Polygon", "Ink") and not (meta and meta.get("kind") in ("triangle", "pen")):
+                if kind in ("Polygon", "Ink") and not (meta and meta.get("kind") in ("triangle", "pen", "rect", "ellipse")):
                     continue  # un polygone ou un tracé venu d'ailleurs : on n'y touche pas
                 if meta and "rect" in meta:
                     s = dict(meta)
@@ -504,7 +505,9 @@ def read_annotations(doc):
                         "fill": s.get("fill"), "z": zc}
                 if s["kind"] == "pen":
                     item["pts"] = s.get("pts") or []
-                shapes.append(item)
+                if s.get("rot"):
+                    item["rot"] = s["rot"]
+                shapes.append(transform_item(item, "s", page, False))
     return highlights, notes, textboxes, shapes
 
 
@@ -518,6 +521,81 @@ def clear_managed(doc):
 
 
 # ---------- Écrire les annotations dans un PDF ----------
+def _rot_of(item):
+    """Angle de rotation (degrés, sens horaire) borné à ]-180 ; 180], 0 si absent ou invalide."""
+    try:
+        r = float(item.get("rot") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    if r != r or abs(r) > 100000:
+        return 0.0
+    r = (r + 180.0) % 360.0 - 180.0
+    return round(r, 2) if abs(r) > 0.01 else 0.0
+
+
+def _rotated_outline(kind, x0, y0, x1, y1, rot):
+    import math
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    if kind == "triangle":
+        pts = [((x0 + x1) / 2, y0), (x1, y1), (x0, y1)]
+    elif kind == "ellipse":
+        rx, ry = (x1 - x0) / 2, (y1 - y0) / 2
+        pts = [(cx + rx * math.cos(2 * math.pi * i / 48), cy + ry * math.sin(2 * math.pi * i / 48)) for i in range(48)]
+    else:
+        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    c, sn = math.cos(math.radians(rot)), math.sin(math.radians(rot))  # écran : y vers le bas, sens horaire
+    return [pymupdf.Point(cx + (x - cx) * c - (y - cy) * sn, cy + (x - cx) * sn + (y - cy) * c) for x, y in pts]
+
+
+
+# ---------- Pages tournées : l'écran travaille dans la page « vue » (tournée), le PDF dans la page non tournée ----------
+def _mx(page, to_page):
+    """Matrice de passage vue → page (to_page=True) ou page → vue ; None si la page n'est pas tournée."""
+    if not page.rotation:
+        return None
+    return page.derotation_matrix if to_page else page.rotation_matrix
+
+
+def _pt(m, x, y):
+    q = pymupdf.Point(x, y) * m
+    return q.x, q.y
+
+
+def _box_like(item):
+    return "paras" in item or item.get("kind") in BOX_SHAPES
+
+
+def transform_item(item, kind, page, to_page):
+    """Copie de l'élément (surlignage, note, zone, forme) exprimée dans l'autre repère. Les zones et formes à contour gardent
+    leurs dimensions : seuls leur centre et leur angle changent."""
+    m = _mx(page, to_page)
+    if m is None:
+        return item
+    r = page.rotation
+    it = dict(item)
+    if kind == "h":
+        rects = []
+        for a in item.get("rects") or []:
+            q = pymupdf.Rect(*a)
+            rc = pymupdf.Rect(_pt(m, q.x0, q.y0), _pt(m, q.x1, q.y1)); rc.normalize()
+            rects.append([rc.x0, rc.y0, rc.x1, rc.y1])
+        it["rects"] = rects
+    elif kind == "n":
+        it["x"], it["y"] = _pt(m, float(item["x"]), float(item["y"]))
+    elif _box_like(item):
+        x0, y0, x1, y1 = (float(item[k]) for k in ("x0", "y0", "x1", "y1"))
+        cx, cy = _pt(m, (x0 + x1) / 2, (y0 + y1) / 2)
+        w, h = abs(x1 - x0), abs(y1 - y0)
+        it.update(x0=cx - w / 2, x1=cx + w / 2, y0=cy - h / 2, y1=cy + h / 2)
+        it["rot"] = _rot_of({"rot": float(item.get("rot") or 0) + (-r if to_page else r)})
+    else:  # ligne, flèche, tracé : les points eux-mêmes
+        it["x0"], it["y0"] = _pt(m, float(item["x0"]), float(item["y0"]))
+        it["x1"], it["y1"] = _pt(m, float(item["x1"]), float(item["y1"]))
+        if item.get("pts"):
+            it["pts"] = [list(_pt(m, float(q[0]), float(q[1]))) for q in item["pts"] if isinstance(q, (list, tuple)) and len(q) >= 2]
+    return it
+
+
 def add_shape(page, s):
     kind = s.get("kind")
     if kind not in SHAPES:
@@ -541,7 +619,10 @@ def add_shape(page, s):
     x0, y0, x1, y1 = (float(s[k]) for k in ("x0", "y0", "x1", "y1"))
     if kind in BOX_SHAPES:  # on range les coins : x0 < x1 et y0 < y1
         x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
-    if kind == "rect":
+    rot = _rot_of(s)
+    if rot and kind in BOX_SHAPES:  # forme tournée : polygone (les annotations carré / cercle ne tournent pas)
+        a = page.add_polygon_annot(_rotated_outline(kind, x0, y0, x1, y1, rot))
+    elif kind == "rect":
         a = page.add_rect_annot(pymupdf.Rect(x0, y0, x1, y1))
     elif kind == "ellipse":
         a = page.add_circle_annot(pymupdf.Rect(x0, y0, x1, y1))
@@ -558,8 +639,10 @@ def add_shape(page, s):
         colors["fill"] = hex_to_rgb(stroke)  # pointe de flèche pleine
     a.set_colors(**colors)
     a.set_border(width=width)
-    a.set_info(subject=TAG + json.dumps({"kind": kind, "stroke": stroke, "width": width, "fill": fill,
-                                         "rect": [x0, y0, x1, y1]}))
+    meta = {"kind": kind, "stroke": stroke, "width": width, "fill": fill, "rect": [x0, y0, x1, y1]}
+    if rot and kind in BOX_SHAPES:
+        meta["rot"] = rot
+    a.set_info(subject=TAG + json.dumps(meta))
     a.update()
 
 
@@ -582,6 +665,7 @@ def annotate(pdf_bytes, payload):
         page = page_of(h)
         if page is None or not h.get("rects"):
             continue
+        h = transform_item(h, "h", page, True)
         quads = [pymupdf.Rect(*r).quad for r in h["rects"]]
         a = page.add_highlight_annot(quads=quads)
         a.set_colors(stroke=hex_to_rgb(safe_hex(h.get("color"), DEFAULT_HL)))
@@ -590,6 +674,7 @@ def annotate(pdf_bytes, payload):
     for n in payload.get("notes", []):
         page = page_of(n)
         if page is not None:
+            n = transform_item(n, "n", page, True)
             page.add_text_annot(pymupdf.Point(n["x"], n["y"]), n.get("text", ""))
 
     # Textes et formes dans un seul ordre d'empilement (champ « z » : le plus grand est au-dessus ;
@@ -607,12 +692,13 @@ def annotate(pdf_bytes, payload):
         if kind == "s":
             page = page_of(t)
             if page is not None:
-                add_shape(page, t)
+                add_shape(page, transform_item(t, "s", page, True))
             continue
         page = page_of(t)
         paras = pe.normalize_paras(t)
         if page is None or not pe.plain_text(paras).strip():
             continue  # on n'écrit pas les zones vides
+        t = transform_item(t, "t", page, True)
         style = {
             "font": t.get("font") if t.get("font") in FONTS else "helv",
             "size": min(max(float(t.get("size", 14)), 4), 200),
@@ -621,10 +707,12 @@ def annotate(pdf_bytes, payload):
             "fill": safe_hex(t.get("fill"), None),
             "border": bool(t.get("border")),
             "lh": min(max(float(t.get("lh", 1.2)), 0.8), 3.0),
+            "rot": _rot_of(t),
         }
         rect = pymupdf.Rect(t["x0"], t["y0"], t["x1"], t["y1"])
         a = pe.write_text_annot(doc, page, rect, paras, style, ctx)
         a.set_info(subject=TAG + json.dumps({**style, "rect": list(a.rect), "paras": paras}))
+        pe.rotate_annot(a, style["rot"], ctx)  # après les métadonnées : elles gardent le rectangle non tourné
 
     pe.finalize_aps(doc, ctx)  # en dernier : voir la remarque dans pdfedit.write_text_annot
     out = doc.tobytes(garbage=1, deflate=True)
@@ -1097,6 +1185,131 @@ def doc_export(name):
     return send_file(p, mimetype="application/pdf", as_attachment=True, download_name=p.name)
 
 
+
+# ---------- Opérations sur les pages (menu clic droit du panneau des pages) ----------
+def _page_op_state(state, op, wanted, mapping, deg, sizes):
+    """Met le brouillon d'accord avec la nouvelle numérotation des pages (et fait tourner ce qui est dessiné sur les pages tournées)."""
+    out = dict(state)
+    for key in ("highlights", "notes", "textboxes", "shapes", "natives", "nimages"):
+        items, new = state.get(key) or [], []
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            n = int(it.get("page", 0) or 0)
+            if op == "delete":
+                if n in wanted:
+                    continue
+                new.append({**it, "page": mapping[n]})
+            elif op == "duplicate":
+                new.append({**it, "page": mapping[n]})
+                if n in wanted:
+                    new.append(copy.deepcopy({**it, "page": mapping[n] + 1}))
+            else:  # rotate
+                new.append(_rotate_draft_item(it, key, deg, sizes[n]) if n in wanted else it)
+        out[key] = new
+    if isinstance(out.get("lastPage"), int) and op != "rotate":
+        out["lastPage"] = mapping.get(out["lastPage"], 1)
+    return out
+
+
+def _rotate_draft_item(it, key, deg, size):
+    """Un élément du brouillon après rotation de sa page (repère de l'écran : x vers la droite, y vers le bas)."""
+    W, H = size
+    P = {90: lambda x, y: (H - y, x), 180: lambda x, y: (W - x, H - y), 270: lambda x, y: (y, W - x)}[deg]
+    it = dict(it)
+    if key == "highlights":
+        rects = []
+        for a in it.get("rects") or []:
+            p0, p1 = P(a[0], a[1]), P(a[2], a[3])
+            rects.append([min(p0[0], p1[0]), min(p0[1], p1[1]), max(p0[0], p1[0]), max(p0[1], p1[1])])
+        it["rects"] = rects
+    elif key == "notes":
+        it["x"], it["y"] = P(float(it["x"]), float(it["y"]))
+    elif key in ("natives", "nimages"):
+        pass  # refusés avant (voir page_ops)
+    elif "paras" in it or it.get("kind") in BOX_SHAPES:
+        x0, y0, x1, y1 = (float(it[k]) for k in ("x0", "y0", "x1", "y1"))
+        cx, cy = P((x0 + x1) / 2, (y0 + y1) / 2)
+        w, h = abs(x1 - x0), abs(y1 - y0)
+        it.update(x0=cx - w / 2, x1=cx + w / 2, y0=cy - h / 2, y1=cy + h / 2, rot=_rot_of({"rot": float(it.get("rot") or 0) + deg}))
+    else:
+        it["x0"], it["y0"] = P(float(it["x0"]), float(it["y0"]))
+        it["x1"], it["y1"] = P(float(it["x1"]), float(it["y1"]))
+        if it.get("pts"):
+            it["pts"] = [list(P(float(q[0]), float(q[1]))) for q in it["pts"]]
+    return it
+
+
+@app.post("/api/docs/<name>/pages")
+def page_ops(name):
+    """Tourner, dupliquer ou supprimer des pages du document. Le PDF d'origine est d'abord copié dans les brouillons (annulable à la main),
+    puis le brouillon (zones, formes, surlignages, épingles) est renuméroté pour rester collé aux bonnes pages."""
+    p = doc_file(name)
+    if not p.exists():
+        return jsonify(error="Document introuvable"), 404
+    d = request.get_json(silent=True) or {}
+    op = d.get("action")
+    if op not in ("rotate", "duplicate", "delete"):
+        return jsonify(error="Action inconnue"), 400
+    deg = int(d.get("deg") or 90) % 360
+    if op == "rotate" and deg not in (90, 180, 270):
+        return jsonify(error="Angle invalide"), 400
+    doc = pymupdf.open(stream=p.read_bytes(), filetype="pdf")
+    total = doc.page_count
+    wanted = sorted({int(n) for n in (d.get("pages") or []) if isinstance(n, (int, float)) and 1 <= int(n) <= total})
+    if not wanted:
+        doc.close(); return jsonify(error="Aucune page valide"), 400
+    if op == "delete" and len(wanted) >= total:
+        doc.close(); return jsonify(error="Impossible de supprimer toutes les pages"), 400
+    proj = read_project(name)
+    state = (proj or {}).get("state") or {}
+    if op == "rotate":
+        for key in ("natives", "nimages"):
+            if any(isinstance(i, dict) and int(i.get("page", 0) or 0) in wanted for i in state.get(key) or []):
+                doc.close(); return jsonify(error="Le contenu du PDF a été modifié sur cette page : annulez ces modifications avant de la tourner."), 409
+    sizes = {n: (doc[n - 1].rect.width, doc[n - 1].rect.height) for n in wanted}
+    bak = project_file(name).parent / f"{Path(name).stem}.avant-pages-{int(time.time())}.pdf"
+    bak.parent.mkdir(parents=True, exist_ok=True)
+    bak.write_bytes(p.read_bytes())
+    mapping = {}
+    if op == "rotate":
+        for n in wanted:
+            pg = doc[n - 1]; pg.set_rotation((pg.rotation + deg) % 360)
+        mapping = {i: i for i in range(1, total + 1)}
+    elif op == "delete":
+        doc.delete_pages([n - 1 for n in wanted])
+        k = 0
+        for i in range(1, total + 1):
+            if i in wanted:
+                continue
+            k += 1; mapping[i] = k
+    else:  # duplicate : chaque page choisie est suivie de sa copie
+        for n in reversed(wanted):
+            doc.fullcopy_page(n - 1, n)
+        k = 0
+        for i in range(1, total + 1):
+            k += 1; mapping[i] = k
+            if i in wanted:
+                k += 1
+    data = doc.tobytes(garbage=1, deflate=True)
+    doc.close()
+    tmp = p.with_name(p.name + ".tmp"); tmp.write_bytes(data); tmp.replace(p)
+    if proj:
+        proj["state"] = _page_op_state(state, op, set(wanted), mapping, deg, sizes)
+        proj["rev"] = int(proj.get("rev", 0)) + 1
+        write_json_atomic(project_file(name), proj)
+    try:
+        m = json.loads(meta_file(name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        m = None
+    if m and op != "rotate":
+        pins = []
+        for x in m.get("pins", []):
+            if isinstance(x, int) and x in mapping and not (op == "delete" and x in wanted):
+                pins.append(mapping[x])
+        m["pins"] = sorted(set(pins)); write_json_atomic(meta_file(name), m)
+    return jsonify(ok=True, pages=len(data) and (total - len(wanted) if op == "delete" else total + len(wanted) if op == "duplicate" else total))
+
 @app.post("/api/docs/<name>/download")
 def doc_download(name):
     """Renvoie une copie annotée à télécharger (Mes documents n'est pas modifié)."""
@@ -1351,25 +1564,69 @@ def text_to_pdf(name):
 
 
 # ---------------------------------------------------------------- AMPL (notes cachées, communes avec DeepWell)
-@app.route("/api/copion", methods=["GET", "PUT"])
-def copion_relay():
-    """Relaie les notes vers le compte DeepWell (serveur à serveur, avec la clé d'intégration). Hors compte DeepWell : 409, la page garde sa copie locale."""
+COPION = _UserDir(".copion.json")  # copie des notes dans l'espace du compte : communes à tous les documents et à tous les appareils
+
+
+def _copion_read():
+    try:
+        d = json.loads(COPION._p().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {"items": [], "dirty": False}
+    except (OSError, ValueError):
+        return {"items": [], "dirty": False}
+
+
+def _copion_clean(items):
+    out = []
+    for x in (items if isinstance(items, list) else [])[:100]:
+        if not isinstance(x, dict):
+            continue
+        text = x.get("text") if isinstance(x.get("text"), str) else ""
+        name = x.get("name") if isinstance(x.get("name"), str) else ""
+        out.append({"name": name.strip()[:60], "text": text[:20000], **({"empty": True} if not text.strip() else {})})
+    while out and out[-1].get("empty"):
+        out.pop()
+    return out
+
+
+def _copion_dw(method, items=None):
+    """Aller-retour avec DeepWell (serveur à serveur). Renvoie la liste, ou None si DeepWell est absent ou injoignable."""
     import urllib.request
     d, base = _dw_session(), deepwell_url()
     if not d or not base:
-        return jsonify(error="Pas de compte DeepWell"), 409
-    url = f"{base}/api/integration/copion?user_id={quote(str(d['id']))}"
-    body = None
-    if request.method == "PUT":
-        body = json.dumps({"items": (request.get_json(silent=True) or {}).get("items", [])}).encode()
-    req = urllib.request.Request(url, data=body, method=request.method, headers={"X-PDM-Key": integration_key(), "X-DW": "1", "Content-Type": "application/json"})
+        return None
+    body = json.dumps({"items": items or []}).encode() if method == "PUT" else None
+    req = urllib.request.Request(f"{base}/api/integration/copion?user_id={quote(str(d['id']))}", data=body, method=method,
+                                 headers={"X-PDM-Key": integration_key(), "X-DW": "1", "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=8) as r:
-            return Response(r.read(), status=r.status, mimetype="application/json")
-    except urllib.error.HTTPError as e:
-        return Response(e.read(), status=502, mimetype="application/json")
+            return json.loads(r.read()).get("items", [])
     except Exception:
-        return jsonify(error="DeepWell injoignable"), 502
+        return None
+
+
+@app.route("/api/copion", methods=["GET", "PUT"])
+def copion_relay():
+    """Notes cachées du compte. Une copie vit toujours dans l'espace du compte (communes à tous les documents) ; DeepWell reste la
+    référence quand il répond. Si l'envoi vers DeepWell échoue, la copie est marquée « à envoyer » et repart au prochain échange."""
+    cur = _copion_read()
+    if request.method == "PUT":
+        items = _copion_clean((request.get_json(silent=True) or {}).get("items"))
+        sent = _copion_dw("PUT", items)
+        if sent is not None:
+            items = _copion_clean(sent)
+        write_json_atomic(COPION._p(), {"items": items, "dirty": sent is None})
+        return jsonify(items=items, synced=sent is not None)
+    if cur.get("dirty"):  # une modification n'est pas encore partie : on la renvoie d'abord
+        sent = _copion_dw("PUT", cur.get("items"))
+        if sent is not None:
+            items = _copion_clean(sent); write_json_atomic(COPION._p(), {"items": items, "dirty": False})
+            return jsonify(items=items, synced=True)
+        return jsonify(items=cur.get("items", []), synced=False)
+    got = _copion_dw("GET")
+    if got is not None:
+        items = _copion_clean(got); write_json_atomic(COPION._p(), {"items": items, "dirty": False})
+        return jsonify(items=items, synced=True)
+    return jsonify(items=cur.get("items", []), synced=False)
 
 
 # ---------------------------------------------------------------- Intégration DeepWell

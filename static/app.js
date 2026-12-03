@@ -450,7 +450,7 @@ async function renderPages(initial = false) {
                 canvasState: "empty", textState: "empty", task: null };
     pages.push(p);
     div.addEventListener("click", (ev) => onPageClick(ev, n - 1));
-    div.addEventListener("mousedown", (ev) => { startTextBox(ev, n - 1); });
+    div.addEventListener("mousedown", (ev) => { startMarquee(ev, n - 1); if (!ev.defaultPrevented) startTextBox(ev, n - 1); });
     div.addEventListener("touchstart", (ev) => { startTextBoxTouch(ev, n - 1); }, { passive: true });
     div.addEventListener("pointerdown", (ev) => { startShape(ev, n - 1); });
     if (n % 25 === 0) { setProgress(n, total); await new Promise((r) => setTimeout(r, 0)); }
@@ -483,7 +483,7 @@ function selectionTextRects(range) {
   if (range.commonAncestorContainer.nodeType === 3) { return [...range.getClientRects()]; }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (!range.intersectsNode(n) || !n.nodeValue.length || !n.parentElement?.closest(".textLayer")) continue;
+    if (!range.intersectsNode(n) || !n.nodeValue.length || !n.parentElement?.closest(".textLayer, .tb .ed")) continue;
     const r = document.createRange(); r.selectNodeContents(n);
     if (n === range.startContainer) r.setStart(n, range.startOffset);
     if (n === range.endContainer) r.setEnd(n, range.endOffset);
@@ -505,9 +505,8 @@ function mergeRects(list) {
   }
   return out;
 }
-document.addEventListener("mouseup", () => {
+function applyHighlightSelection() {
   if (currentMode() !== "highlight") return;
-  if (activeEditor()) return;
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
 
@@ -536,6 +535,16 @@ document.addEventListener("mouseup", () => {
   sel.removeAllRanges();
   markDirty();
   redraw();
+}
+document.addEventListener("mouseup", () => { if (!touchSel) applyHighlightSelection(); });
+// Écran tactile : appui prolongé = sélection native du texte (poignées à ajuster) ; on surligne dès que le doigt s'est arrêté ~1 s
+let touchSel = false, touchTimer = null;
+document.addEventListener("touchstart", () => { touchSel = true; }, { passive: true });
+document.addEventListener("mousedown", (e) => { if (e.sourceCapabilities && !e.sourceCapabilities.firesTouchEvents) touchSel = false; }, true);
+document.addEventListener("selectionchange", () => {
+  if (!touchSel || currentMode() !== "highlight") return;
+  clearTimeout(touchTimer);
+  touchTimer = setTimeout(() => { const sel = getSelection(); if (sel && !sel.isCollapsed) applyHighlightSelection(); }, 900);
 });
 
 // ====================== 4. Notes ======================
@@ -884,6 +893,10 @@ function buildBox(tb, idle = false) {
     botH = el("div", "tb-bottom"); botH.title = "Glisser vers le bas : agrandir le texte (le haut de la zone reste en place)";
     corner = el("div", "tb-corner"); corner.title = "Redimensionner l'ensemble (largeur et taille du texte)";
     box.append(edgeL, edgeR, topH, botH, corner);
+    const rotH = el("div", "tb-rot"); rotH.title = "Tourner la zone (Maj : par pas de 15° · double-clic : remettre droit)"; rotH.textContent = "↻";
+    rotH.addEventListener("pointerdown", (ev) => startRotate(ev, tb));
+    rotH.addEventListener("dblclick", () => { tb.rot = 0; styleBox(tb); markDirty(); });
+    box.append(rotH);
   }
   boxEls.set(tb, box);
   styleBox(tb);
@@ -952,6 +965,7 @@ function styleBox(tb) {
     border: tb.border ? `${SCALE}px solid ${tb.color}` : "none",
   });
   const lh = tb.lh || 1.2;
+  box.style.transform = tb.rot ? `rotate(${tb.rot}deg)` : "";
   if (!nat) box.style.zIndex = String(tb.z || 1);
   // Paragraphe natif : on place la 1re ligne de base comme dans le PDF d'origine
   const padTop = nat ? Math.max(0, (tb.base0 - tb.size * (lh / 2 + 0.3465)) * SCALE) : 2 * SCALE;
@@ -973,7 +987,7 @@ function fitBox(tb) {
   box.classList.toggle("autow", !!tb.autow);
   if (tb.autow) { // largeur libre : la zone suit la largeur de sa ligne (pas de retour automatique)
     box.style.width = "max-content"; // on mesure la ligne telle qu'elle est (sans limite), puis on fixe cette largeur
-    const w = Math.max(box.getBoundingClientRect().width / SCALE + 1, 30);
+    const w = Math.max((tb.rot ? box.offsetWidth : box.getBoundingClientRect().width) / SCALE + 1, 30);
     if (Math.abs(w - (tb.x1 - tb.x0)) > 0.5) tb.x1 = tb.x0 + w;
     box.style.width = (tb.x1 - tb.x0) * SCALE + "px";
   }
@@ -987,12 +1001,14 @@ function dragHandle(handle, tb, kind) {
   handle.addEventListener("pointerdown", (ev) => {
     if (handle.classList.contains("tb") && (handle.classList.contains("editing") || ev.shiftKey || ev.ctrlKey || ev.metaKey || (ev.button === 2 && multi.includes(tb)) || currentMode() === "erase" || ev.target.closest(".tb-grip, .tb-edge, .tb-top, .tb-bottom, .tb-corner, .tb-resize"))) return; // la zone elle-même : on ne la déplace que si on n'écrit pas dedans
     ev.preventDefault(); ev.stopPropagation();
+    if (kind === "move" && multi.length > 1 && multi.includes(tb)) { startGroupMove(ev); return; } // groupe : on déplace tout ensemble
     select(tb);
     handle.setPointerCapture(ev.pointerId);
     const sx = ev.clientX, sy = ev.clientY;
     const o = { x0: tb.x0, y0: tb.y0, x1: tb.x1, y1: tb.y1, size: tb.size };
     const move = (e) => {
-      const dx = (e.clientX - sx) / SCALE, dy = (e.clientY - sy) / SCALE;
+      let dx = (e.clientX - sx) / SCALE, dy = (e.clientY - sy) / SCALE;
+      if (kind !== "move" && tb.rot) { const a = -tb.rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a); [dx, dy] = [dx * c - dy * sn, dx * sn + dy * c]; }
       if (kind === "left" || kind === "right" || kind === "corner") { tb.autow = false; boxEls.get(tb)?.classList.remove("autow"); }
       if (kind === "move") {
         tb.x0 = o.x0 + dx; tb.x1 = o.x1 + dx; tb.y0 = o.y0 + dy; tb.y1 = o.y1 + dy;
@@ -1039,6 +1055,72 @@ function paintMulti() {
     Object.assign(b.style, { left: Math.min(m.x0, m.x1) * SCALE - 3 + "px", top: Math.min(m.y0, m.y1) * SCALE - 3 + "px", width: Math.abs(m.x1 - m.x0) * SCALE + 6 + "px", height: Math.abs(m.y1 - m.y0) * SCALE + 6 + "px" });
     pages[m.page - 1].shUi.appendChild(b);
   }
+}
+/** Rotation d'une zone de texte ou d'une forme à la souris (poignée ↻). Lignes et tracés : leurs points sont tournés directement. */
+function startRotate(ev, it) {
+  if (ev.button !== 0) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const pg = pages[it.page - 1]; if (!pg) return;
+  const isBox = textboxes.includes(it) || isBoxKind(it.kind);
+  const b = pg.div.getBoundingClientRect(), cxp = (it.x0 + it.x1) / 2, cyp = (it.y0 + it.y1) / 2;
+  const cx = b.left + cxp * SCALE, cy = b.top + cyp * SCALE, a0 = Math.atan2(ev.clientY - cy, ev.clientX - cx);
+  const rot0 = it.rot || 0, o = { x0: it.x0, y0: it.y0, x1: it.x1, y1: it.y1, pts: it.pts ? it.pts.map((q) => [q[0], q[1]]) : null }; let moved = false;
+  const norm = (d) => { d = ((d + 180) % 360 + 360) % 360 - 180; return Math.round(d * 10) / 10; };
+  const move = (e) => {
+    let d = (Math.atan2(e.clientY - cy, e.clientX - cx) - a0) * 180 / Math.PI; moved = true;
+    if (isBox) {
+      let r = rot0 + d; if (e.shiftKey) r = Math.round(r / 15) * 15; it.rot = norm(r) || 0;
+      if (textboxes.includes(it)) styleBox(it); else renderShapes(it.page - 1);
+    } else {
+      if (e.shiftKey) d = Math.round(d / 15) * 15;
+      const rad = d * Math.PI / 180, c = Math.cos(rad), sn = Math.sin(rad), R = ([x, y]) => [cxp + (x - cxp) * c - (y - cyp) * sn, cyp + (x - cxp) * sn + (y - cyp) * c];
+      [it.x0, it.y0] = R([o.x0, o.y0]); [it.x1, it.y1] = R([o.x1, o.y1]);
+      if (o.pts) it.pts = o.pts.map(R);
+      renderShapes(it.page - 1);
+    }
+  };
+  const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); if (moved) { if (!isBox && it.pts) { const xs = it.pts.map((q) => q[0]), ys = it.pts.map((q) => q[1]); it.x0 = Math.min(...xs); it.x1 = Math.max(...xs); it.y0 = Math.min(...ys); it.y1 = Math.max(...ys); } markDirty(); } };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+}
+/** Déplace d'un bloc tous les éléments de la sélection multiple (comme Canva) ; un seul pas dans l'historique. */
+function startGroupMove(ev) {
+  const items = multi.filter((m) => textboxes.includes(m) || shapes.includes(m));
+  const orig = items.map((m) => ({ m, x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1, pts: m.pts ? m.pts.map((q) => [q[0], q[1]]) : null }));
+  const sx = ev.clientX, sy = ev.clientY; let moved = false;
+  const move = (e) => {
+    const dx = (e.clientX - sx) / SCALE, dy = (e.clientY - sy) / SCALE;
+    if (Math.abs(dx) + Math.abs(dy) > 0.5) moved = true;
+    const pgs = new Set();
+    for (const o of orig) {
+      const m = o.m; m.x0 = o.x0 + dx; m.x1 = o.x1 + dx; m.y0 = o.y0 + dy; m.y1 = o.y1 + dy;
+      if (o.pts) m.pts = o.pts.map(([x, y]) => [x + dx, y + dy]);
+      if (textboxes.includes(m)) { if (m.native) m.changed = true; styleBox(m); } else pgs.add(m.page - 1);
+    }
+    pgs.forEach((i) => renderShapes(i)); paintMulti();
+  };
+  const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); if (moved) markDirty(); };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+}
+/** Ctrl/Maj + glisser sur le vide d'une page : un cadre sélectionne les zones de texte et les formes qu'il touche. */
+function startMarquee(ev, pi) {
+  if (ev.button !== 0 || !(ev.ctrlKey || ev.metaKey || ev.shiftKey) || !["select", "text", "shape"].includes(currentMode())) return;
+  if (ev.target.closest(".tb, .note, .hit, .sh-handle, .ni, .nb-locked")) return;
+  ev.preventDefault();
+  const pageDiv = pages[pi].div, b = pageDiv.getBoundingClientRect(), x0 = ev.clientX - b.left, y0 = ev.clientY - b.top, band = el("div", "rubber");
+  pageDiv.appendChild(band);
+  const rc = (e) => { const x1 = clamp(e.clientX - b.left, 0, b.width), y1 = clamp(e.clientY - b.top, 0, b.height); return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)]; };
+  const move = (e) => { const [a, c, d, f] = rc(e); Object.assign(band.style, { left: a + "px", top: c + "px", width: d - a + "px", height: f - c + "px" }); };
+  const up = (e) => {
+    window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); band.remove();
+    const [a, c, d, f] = rc(e).map((v) => v / SCALE);
+    if (d - a < 3 && f - c < 3) return;
+    const hit = (m) => m.page === pi + 1 && !m.deleted && Math.max(m.x0, m.x1) >= a && Math.min(m.x0, m.x1) <= d && Math.max(m.y0, m.y1) >= c && Math.min(m.y0, m.y1) <= f;
+    const found = [...textboxes.filter((t) => !t.native && hit(t)), ...shapes.filter(hit)];
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    multi = found; paintMulti();
+    notify(found.length > 1 ? `${found.length} éléments sélectionnés : glissez-en un pour tous les déplacer` : found.length ? "1 élément sélectionné" : "Rien dans ce cadre", "ok", 1800);
+  };
+  window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
 }
 function clearMulti() { if (multi.length) { multi = []; paintMulti(); } }
 function toggleMulti(it) {
@@ -1446,6 +1528,8 @@ function renderShapes(pi) {
     vis.setAttribute("stroke-linejoin", "round");
     vis.setAttribute("stroke-linecap", "round");
     vis.setAttribute("fill", isBoxKind(s.kind) && s.fill ? s.fill : "none");
+    const rotAttr = isBoxKind(s.kind) && s.rot ? `rotate(${s.rot} ${(s.x0 + s.x1) / 2 * SCALE} ${(s.y0 + s.y1) / 2 * SCALE})` : null;
+    if (rotAttr) vis.setAttribute("transform", rotAttr);
     g.appendChild(vis);
     if (s.kind === "arrow") {
       const head = arrowHead(s);
@@ -1460,6 +1544,7 @@ function renderShapes(pi) {
     hit.setAttribute("stroke", "rgba(0,0,0,0)");
     hit.setAttribute("stroke-width", Math.max(s.width * SCALE, 12));
     hit.setAttribute("fill", isBoxKind(s.kind) && s.fill ? "rgba(0,0,0,0)" : "none");
+    if (rotAttr) hit.setAttribute("transform", rotAttr);
     hit.addEventListener("pointerdown", (ev) => startShapeMove(ev, s));
     g.appendChild(hit);
     p.tbLayer.appendChild(g);
@@ -1492,6 +1577,13 @@ function drawShapeUi(s, p) {
   } else {
     handle("x0", "y0", "pt"); handle("x1", "y1", "pt"); // une ligne : une poignée à chaque bout
   }
+  // poignée de rotation, au-dessus de la forme (suit l'angle de la forme)
+  const cx = (s.x0 + s.x1) / 2, cy = (s.y0 + s.y1) / 2, hh = Math.abs(s.y1 - s.y0) / 2 + 26 / SCALE, a = (s.rot || 0) * Math.PI / 180;
+  const k = el("div", "sh-rot"); k.textContent = "↻"; k.title = "Tourner (Maj : par pas de 15° · double-clic : remettre droit)";
+  k.style.left = (cx + Math.sin(a) * hh) * SCALE + "px"; k.style.top = (cy - Math.cos(a) * hh) * SCALE + "px";
+  k.addEventListener("pointerdown", (ev) => startRotate(ev, s));
+  k.addEventListener("dblclick", () => { if (isBoxKind(s.kind)) { s.rot = 0; renderShapes(s.page - 1); markDirty(); } });
+  p.shUi.appendChild(k);
 }
 
 function setSelectedShape(s) {
@@ -1594,6 +1686,7 @@ function startShapeMove(ev, s) {
     if (eraser && s.kind === "pen") { shapes = shapes.filter((x) => x !== s); if (selectedShape === s) selectedShape = null; renderShapes(s.page - 1); markDirty(); updateCounters(); }
     return;
   }
+  if (multi.length > 1 && multi.includes(s)) { startGroupMove(ev); return; } // élément du groupe : tout le groupe suit
   setSelectedShape(s);
   const sx = ev.clientX, sy = ev.clientY;
   const o = { x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1 }, op = s.pts ? s.pts.map((p) => [p[0], p[1]]) : null;
@@ -2122,8 +2215,30 @@ function alignMulti(how) {
   items.forEach((m, i) => shiftEl(m, d[i][0], d[i][1]));
   markDirty(); redraw(); paintMulti();
 }
+/** Texte d'une ou plusieurs zones (dans l'ordre de lecture), pour le terminal. */
+function textOfBoxes(list) {
+  return list.filter((t) => textboxes.includes(t)).sort((a, b) => a.page - b.page || a.y0 - b.y0 || a.x0 - b.x0).map((t) => plainOf(t.paras || []).trim()).filter(Boolean).join("\n\n");
+}
+function sendToTerminal(list) {
+  const txt = textOfBoxes(list);
+  if (!txt) { notify("Cette zone est vide", "error", 1800); return; }
+  window.AMPL.send(txt);
+}
 let alignPop = null;
 const closeAlignMenu = () => { if (alignPop) { alignPop.remove(); alignPop = null; } };
+// Ctrl + clic sur une zone de texte, puis clic droit : menu avec « Envoyer au terminal » (seulement en mode mémo)
+document.addEventListener("contextmenu", (e) => {
+  if (multi.length >= 2 || document.body.dataset.view !== "doc" || !window.AMPL?.isOn()) return;
+  const bx = e.target.closest?.(".tb"); if (!bx) return;
+  const tb = [...boxEls.entries()].find(([, el_]) => el_ === bx)?.[0]; if (!tb || tb.native) return;
+  if (!(e.ctrlKey || e.metaKey || multi.includes(tb))) return;
+  e.preventDefault(); closeAlignMenu();
+  const pop = el("div", "alignmenu"); pop.setAttribute("role", "menu");
+  const b = el("button", "alignitem"); b.type = "button"; b.setAttribute("role", "menuitem"); b.textContent = "Envoyer au terminal";
+  b.addEventListener("click", () => { closeAlignMenu(); sendToTerminal([tb]); }); pop.appendChild(b);
+  document.body.appendChild(pop); alignPop = pop;
+  pop.style.left = Math.max(4, Math.min(e.clientX, innerWidth - pop.offsetWidth - 4)) + "px"; pop.style.top = Math.max(4, Math.min(e.clientY, innerHeight - pop.offsetHeight - 4)) + "px";
+}, true);
 document.addEventListener("contextmenu", (e) => {
   if (multi.length < 2 || document.body.dataset.view !== "doc") return;
   const pd = e.target.closest?.(".page"); if (!pd) return;
@@ -2143,6 +2258,10 @@ document.addEventListener("contextmenu", (e) => {
     const b = el("button", "alignitem"); b.type = "button"; b.setAttribute("role", "menuitem"); b.textContent = label; b.dataset.how = how;
     b.addEventListener("click", () => { closeAlignMenu(); alignMulti(how); });
     pop.appendChild(b);
+  }
+  if (window.AMPL?.isOn() && multi.some((m) => textboxes.includes(m))) {
+    pop.appendChild(el("div", "alignsep"));
+    const b = el("button", "alignitem"); b.type = "button"; b.setAttribute("role", "menuitem"); b.textContent = "Envoyer au terminal"; b.addEventListener("click", () => { closeAlignMenu(); sendToTerminal(multi); }); pop.appendChild(b);
   }
   document.body.appendChild(pop); alignPop = pop;
   const w = pop.offsetWidth, hh = pop.offsetHeight;
