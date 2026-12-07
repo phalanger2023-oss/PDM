@@ -1187,3 +1187,9 @@ body.show-labels .topbar .seg > span[data-label] { flex-direction: column; heigh
 @media (max-width: 899px) { body.show-labels .topbar [data-label]::after { display: none; } }
 #settings .prow:has(textarea) { flex-direction: column; align-items: stretch; gap: 4px; }
 #settings .prow textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--bg); color: inherit; font: 12.5px ui-monospace, Menlo, Consolas, monospace; resize: vertical; }
+
+.keys .keyhead { grid-column: 1 / -1; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.keys .keyhead:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+#help { max-height: 78vh; overflow: auto; }
+#help { min-width: min(620px, 94vw); max-width: min(94vw, 680px); }
+#help .keys { grid-template-columns: minmax(150px, auto) 1fr; }

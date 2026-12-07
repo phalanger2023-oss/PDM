@@ -55,6 +55,13 @@
     return r;
   };
 
+  // « ? » : liste des raccourcis, rangés par catégorie
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.target.closest?.("math-field, #mathEd")) return;
+    if (typeof toggleHelp === "function") { e.preventDefault(); toggleHelp(); }
+  });
+
   tagLabels();
   window.applyPrefs();
 })();
