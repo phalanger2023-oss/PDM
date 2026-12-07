@@ -85,6 +85,15 @@ function restoreLastPage() {
 // ---------- Miniatures ----------
 let thumbObserver = null;
 
+const ico = (id) => `<svg class="ic"><use href="#i-${id}"/></svg>`;
+function iconBtn(cls, icon, title, fn, id) {
+  const b = el("button", "tbtn " + cls); b.type = "button"; b.innerHTML = ico(icon); b.title = title; b.setAttribute("aria-label", title);
+  if (id) b.id = id;
+  if (fn) b.addEventListener("click", fn);
+  return b;
+}
+const sortedSel = () => [...selPages].sort((x, y) => x - y);
+
 function buildThumbs() {
   const box = $("thumbs");
   box.replaceChildren();
@@ -92,34 +101,40 @@ function buildThumbs() {
   thumbObserver = new IntersectionObserver((entries) => {
     for (const en of entries) if (en.isIntersecting) { thumbObserver.unobserve(en.target); drawThumb(en.target); }
   }, { root: box, rootMargin: "300px" });
-  // en-tête : numéro de la première page + épingles
+  // en-tête : sélectionner tout, ajouter une page blanche, menu « Plus » ; puis les pages épinglées
   const head = el("div", "thumbhead");
-  const first = el("button", "thumbfirst");
-  first.id = "firstPageBtn";
-  first.title = "Numéro de la première page (documents en plusieurs parties). Le PDF n'est pas modifié.";
-  first.addEventListener("click", askFirstPage);
+  const tools = el("div", "thumbtools");
+  tools.append(
+    iconBtn("", "checks", "Sélectionner toutes les pages (ou aucune)", () => { const all = selPages.size === pdfDoc.numPages; selPages.clear(); if (!all) for (let i = 1; i <= pdfDoc.numPages; i++) selPages.add(i); paintSel(); }, "selAllBtn"),
+    iconBtn("", "page-plus", "Ajouter une page blanche après la page affichée", () => addBlankAfter(selPages.size ? Math.max(...selPages) : curPage), "addBlankBtn"),
+    iconBtn("", "more", "Plus : imprimer, inverser, numéro de première page", (e) => { e.stopPropagation(); openThumbMore(e.currentTarget); }, "thumbMoreBtn"),
+  );
   const pins = el("div", "thumbpins");
   pins.id = "thumbPins";
-  const revAll = el("button", "thumbrevall"); revAll.id = "revAllBtn"; revAll.type = "button"; revAll.textContent = "⇅ Inverser";
-  revAll.title = "Télécharge tout le document avec les pages dans l'ordre inverse (pour inverser seulement certaines pages : Ctrl+clic puis ⇅)";
-  revAll.addEventListener("click", () => downloadPages([], true));
-  head.append(first, revAll, pins);
+  head.append(tools, pins);
   box.appendChild(head);
-  // pages choisies pour un téléchargement partiel (Ctrl+clic, ou Maj+clic pour une plage)
+  // pages choisies : une barre d'actions apparaît (tourner, imprimer, télécharger, dupliquer, supprimer…)
   selPages.clear(); selLast = 0;
   const selBar = el("div", "thumbsel"); selBar.id = "thumbSel"; selBar.hidden = true;
-  const dlSel = el("button", "thumbdl"); dlSel.id = "dlSelBtn"; dlSel.type = "button";
-  dlSel.addEventListener("click", () => downloadPages([...selPages].sort((x, y) => x - y)));
-  const clr = el("button", "thumbclr"); clr.type = "button"; clr.textContent = "✕"; clr.title = "Désélectionner les pages"; clr.setAttribute("aria-label", clr.title);
-  clr.addEventListener("click", () => { selPages.clear(); paintSel(); });
-  const rev = el("button", "thumbrev"); rev.id = "revSelBtn"; rev.type = "button"; rev.textContent = "⇅"; rev.setAttribute("aria-label", "Télécharger les pages choisies en sens inverse");
-  rev.title = "Télécharge les pages choisies dans l'ordre inverse (de la dernière à la première)";
-  rev.addEventListener("click", () => downloadPages([...selPages].sort((x, y) => x - y), true));
-  selBar.append(dlSel, rev, clr);
-  box.appendChild(selBar);
+  const cnt = el("div", "thumbcount"); cnt.id = "thumbCount";
+  const acts = el("div", "thumbacts");
+  acts.append(
+    iconBtn("", "rot-left", "Tourner à gauche (90°)", () => pageOp("rotate", sortedSel(), 270)),
+    iconBtn("", "rot-right", "Tourner à droite (90°)", () => pageOp("rotate", sortedSel(), 90)),
+    iconBtn("", "print", "Imprimer les pages choisies", () => printPages(sortedSel())),
+    iconBtn("accent", "download", "Télécharger un PDF avec seulement les pages choisies", () => downloadPages(sortedSel()), "dlSelBtn"),
+    iconBtn("", "dup", "Dupliquer les pages choisies", () => pageOp("duplicate", sortedSel())),
+    iconBtn("", "reverse", "Télécharger les pages choisies dans l'ordre inverse", () => downloadPages(sortedSel(), true), "revSelBtn"),
+    iconBtn("danger", "trash", "Supprimer les pages choisies", () => confirmDelete(sortedSel())),
+    iconBtn("thumbclr", "close", "Désélectionner les pages", () => { selPages.clear(); paintSel(); }),
+  );
+  selBar.append(cnt, acts);
+  head.insertBefore(selBar, pins);
+  box.appendChild(makeGap(0));
   for (let n = 1; n <= pdfDoc.numPages; n++) {
-    const w = el("div", "thumbw");
+    const w = el("div", "thumbw"); w.dataset.n = n; w.draggable = true;
     const b = el("button", "thumb");
+    b.type = "button";
     b.dataset.n = n;
     const cv = document.createElement("canvas");
     cv.width = 90; cv.height = 120;
@@ -131,28 +146,130 @@ function buildThumbs() {
       goToPage(n);
     });
     b.addEventListener("contextmenu", (ev) => { ev.preventDefault(); if (!selPages.has(n)) { selPages.clear(); paintSel(); } openPageMenu(ev, n); });
+    const chk = el("input", "thumbchk"); chk.type = "checkbox"; chk.dataset.n = n; chk.title = "Choisir cette page"; chk.setAttribute("aria-label", "Choisir la page " + n);
+    chk.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (ev.shiftKey && selLast) { const [lo, hi] = [Math.min(selLast, n), Math.max(selLast, n)]; for (let i = lo; i <= hi; i++) selPages.add(i); }
+      else chk.checked ? selPages.add(n) : selPages.delete(n);
+      selLast = n; paintSel();
+    });
     const pin = el("button", "thumbpin");
     pin.dataset.n = n;
     pin.addEventListener("click", (e) => { e.stopPropagation(); togglePin(n); });
-    w.append(b, pin);
+    w.append(b, chk, pin);
+    wireThumbDrag(w, n);
     box.appendChild(w);
+    box.appendChild(makeGap(n));
     thumbObserver.observe(b);
   }
   refreshThumbLabels();
   markThumb();
 }
 
-// Clic droit sur une miniature : tourner, copier, dupliquer, supprimer, télécharger (Ctrl+clic pour en choisir plusieurs)
-function closePageMenu() { document.querySelectorAll(".pgmenu").forEach((m) => m.remove()); }
-async function pageOp(action, pagesList, deg) {
+// Petite zone entre deux miniatures : un « + » apparaît au survol pour insérer une page blanche à cet endroit
+function makeGap(after) {
+  const g = el("button", "thumbgap"); g.type = "button"; g.dataset.after = after;
+  g.title = after ? `Insérer une page blanche après la page ${after}` : "Insérer une page blanche au début";
+  g.setAttribute("aria-label", g.title); g.innerHTML = ico("plus");
+  g.addEventListener("click", () => addBlankAfter(after));
+  return g;
+}
+
+// Glisser-déposer : réordonner les pages (si la page glissée fait partie de la sélection, tout le groupe suit)
+let dragGroup = null;
+function wireThumbDrag(w, n) {
+  w.addEventListener("dragstart", (ev) => {
+    dragGroup = selPages.has(n) && selPages.size > 1 ? sortedSel() : [n];
+    ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", "page " + dragGroup.join(","));
+    setTimeout(() => dragGroup && document.querySelectorAll(".thumbw").forEach((x) => x.classList.toggle("dragging", dragGroup.includes(Number(x.dataset.n)))), 0);
+  });
+  w.addEventListener("dragend", () => { dragGroup = null; clearDropMarks(); document.querySelectorAll(".thumbw.dragging").forEach((x) => x.classList.remove("dragging")); });
+  w.addEventListener("dragover", (ev) => {
+    if (!dragGroup) return;
+    ev.preventDefault(); ev.dataTransfer.dropEffect = "move";
+    const r = w.getBoundingClientRect(), after = ev.clientY > r.top + r.height / 2;
+    clearDropMarks(); w.classList.add(after ? "drop-after" : "drop-before");
+  });
+  w.addEventListener("dragleave", (ev) => { if (!w.contains(ev.relatedTarget)) w.classList.remove("drop-before", "drop-after"); });
+  w.addEventListener("drop", (ev) => {
+    if (!dragGroup) return;
+    ev.preventDefault();
+    const r = w.getBoundingClientRect(), after = ev.clientY > r.top + r.height / 2;
+    const gap = after ? n : n - 1;  // les pages glissées s'insèrent avant la page gap+1
+    const moving = dragGroup; dragGroup = null; clearDropMarks();
+    movePagesTo(moving, gap);
+  });
+}
+const clearDropMarks = () => document.querySelectorAll(".thumbw.drop-before, .thumbw.drop-after").forEach((x) => x.classList.remove("drop-before", "drop-after"));
+
+function orderFor(moving, gap) { // nouvel ordre des pages : « moving » est placé après la page « gap » (0 = au début)
+  const total = pdfDoc.numPages, set = new Set(moving);
+  const rest = []; for (let i = 1; i <= total; i++) if (!set.has(i)) rest.push(i);
+  const k = rest.filter((i) => i <= gap).length;
+  return [...rest.slice(0, k), ...[...moving].sort((a, b) => a - b), ...rest.slice(k)];
+}
+function movePagesTo(moving, gap) {
+  const order = orderFor(moving, gap);
+  if (order.every((v, i) => v === i + 1)) return;
+  return pageOp("reorder", [], 0, { order });
+}
+function movePagesBy(list, dir) { // monter / descendre d'un cran (utile au doigt, où le glisser-déposer n'existe pas)
+  const lo = Math.min(...list), hi = Math.max(...list);
+  const gap = dir < 0 ? Math.max(lo - 2, 0) : Math.min(hi + 1, pdfDoc.numPages);
+  return movePagesTo(list, gap);
+}
+function addBlankAfter(after) { return pageOp("blank", [], 0, { after, count: 1 }); }
+function confirmDelete(list) {
+  const lab = list.length > 1 ? `${list.length} pages` : `la page ${list[0]}`;
+  if (confirm(`Supprimer ${lab} du document ? (le PDF d'origine est conservé dans les brouillons)`)) pageOp("delete", list);
+}
+
+// Impression : on prépare le PDF annoté (tout le document, ou les pages choisies) puis on ouvre la fenêtre d'impression du navigateur
+async function printPages(list) {
+  if (!docName) return;
+  const part = Array.isArray(list) && list.length ? list : null;
+  setStatus("Préparation de l'impression…");
   try {
     await flushSave();
-    const r = await fetch(`/api/docs/${enc(docName)}/pages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, pages: pagesList, deg }) });
+    const res = await fetch(`/api/docs/${enc(docName)}/download`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload(), pages: part, reverse: false }) });
+    if (!res.ok) { fail("Impossible de préparer l'impression"); return; }
+    const url = URL.createObjectURL(await res.blob());
+    document.querySelectorAll("iframe.printframe").forEach((f) => f.remove());
+    const fr = Object.assign(document.createElement("iframe"), { className: "printframe", src: url });
+    fr.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
+    fr.addEventListener("load", () => { setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(url, "_blank"); } }, 400); });
+    document.body.append(fr);
+    setTimeout(() => { fr.remove(); URL.revokeObjectURL(url); }, 120000);
+    updateCounters();
+  } catch (e) { fail("Impossible de préparer l'impression"); }
+}
+
+// Menu « Plus » du panneau : ce qui sert moins souvent
+function closeThumbMore() { document.querySelectorAll(".pgmenu.thumbmore").forEach((m) => m.remove()); }
+function openThumbMore(anchor) {
+  closeThumbMore(); closePageMenu();
+  const m = el("div", "pgmenu thumbmore"); m.setAttribute("role", "menu");
+  const item = (icon, txt, fn, id) => { const b = el("button", "pgitem"); b.type = "button"; if (id) b.id = id; b.innerHTML = ico(icon); const sp = document.createElement("span"); sp.textContent = txt; b.append(sp); b.addEventListener("click", () => { closeThumbMore(); fn(); }); m.append(b); };
+  item("print", "Imprimer le document", () => printPages(null));
+  item("reverse", "Télécharger tout à l'envers", () => downloadPages([], true), "revAllBtn");
+  item("file", "1ʳᵉ page : " + docMeta.firstPage + "…", askFirstPage, "firstPageBtn");
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.min(r.left, innerWidth - m.offsetWidth - 8) + "px"; m.style.top = Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8) + "px";
+  setTimeout(() => { const off = (e) => { if (!m.contains(e.target)) { closeThumbMore(); document.removeEventListener("mousedown", off, true); } }; document.addEventListener("mousedown", off, true); }, 0);
+}
+
+// Clic droit sur une miniature : tourner, copier, dupliquer, déplacer, page blanche, imprimer, télécharger, supprimer (Ctrl+clic ou cases pour en choisir plusieurs)
+function closePageMenu() { document.querySelectorAll(".pgmenu").forEach((m) => m.remove()); }
+async function pageOp(action, pagesList, deg, extra = {}) {
+  try {
+    await flushSave();
+    const r = await fetch(`/api/docs/${enc(docName)}/pages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, pages: pagesList, deg, ...extra }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { notify(d.error || "Opération impossible", "err", 4000); return; }
     const keep = docName; selPages.clear();
     await openDoc(keep, null, true);
-    notify(action === "delete" ? "Pages supprimées" : action === "duplicate" ? "Pages dupliquées" : "Pages tournées", "ok", 2000);
+    notify({ delete: "Pages supprimées", duplicate: "Pages dupliquées", rotate: "Pages tournées", reorder: "Pages déplacées", blank: "Page blanche ajoutée" }[action] || "Fait", "ok", 2000);
   } catch (e) { notify("Opération impossible", "err", 4000); }
 }
 async function copyPageImage(n) {
@@ -168,13 +285,24 @@ function openPageMenu(ev, n) {
   const list = selPages.size > 1 && selPages.has(n) ? [...selPages].sort((a, b) => a - b) : [n];
   const lab = list.length > 1 ? `${list.length} pages` : `page ${n}`;
   const m = el("div", "pgmenu"); m.setAttribute("role", "menu");
-  const item = (txt, fn, danger) => { const b = el("button", "pgitem" + (danger ? " danger" : "")); b.type = "button"; b.textContent = txt; b.addEventListener("click", () => { closePageMenu(); fn(); }); m.append(b); };
-  item("↻ Tourner à droite (90°)", () => pageOp("rotate", list, 90));
-  item("↺ Tourner à gauche (90°)", () => pageOp("rotate", list, 270));
-  if (list.length === 1) item("⧉ Copier la page (image)", () => copyPageImage(n));
-  item("➕ Dupliquer " + lab, () => pageOp("duplicate", list));
-  item("⬇ Télécharger " + lab, () => downloadPages(list));
-  item("🗑 Supprimer " + lab, () => { if (confirm(`Supprimer ${lab} du document ? (le PDF d'origine est conservé dans les brouillons)`)) pageOp("delete", list); }, true);
+  const item = (icon, txt, fn, danger) => { const b = el("button", "pgitem" + (danger ? " danger" : "")); b.type = "button"; b.innerHTML = ico(icon); const sp = document.createElement("span"); sp.textContent = txt; b.append(sp); b.addEventListener("click", () => { closePageMenu(); fn(); }); m.append(b); };
+  const sep = () => m.append(el("div", "pgsep"));
+  item("rot-right", "Tourner à droite (90°)", () => pageOp("rotate", list, 90));
+  item("rot-left", "Tourner à gauche (90°)", () => pageOp("rotate", list, 270));
+  sep();
+  item("page-plus", "Page blanche avant", () => addBlankAfter(Math.min(...list) - 1));
+  item("page-plus", "Page blanche après", () => addBlankAfter(Math.max(...list)));
+  if (pdfDoc.numPages > list.length) {
+    if (Math.min(...list) > 1) item("chev-up", "Monter", () => movePagesBy(list, -1));
+    if (Math.max(...list) < pdfDoc.numPages) item("chev-down", "Descendre", () => movePagesBy(list, 1));
+  }
+  sep();
+  if (list.length === 1) item("copy", "Copier la page (image)", () => copyPageImage(n));
+  item("dup", "Dupliquer " + lab, () => pageOp("duplicate", list));
+  item("print", "Imprimer " + lab, () => printPages(list));
+  item("download", "Télécharger " + lab, () => downloadPages(list));
+  sep();
+  item("trash", "Supprimer " + lab, () => confirmDelete(list), true);
   document.body.append(m);
   m.style.left = Math.min(ev.clientX, innerWidth - m.offsetWidth - 8) + "px"; m.style.top = Math.min(ev.clientY, innerHeight - m.offsetHeight - 8) + "px";
   setTimeout(() => { const off = (e) => { if (!m.contains(e.target)) { closePageMenu(); document.removeEventListener("mousedown", off, true); } }; document.addEventListener("mousedown", off, true); }, 0);
@@ -183,12 +311,14 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePageM
 
 const selPages = new Set(); let selLast = 0;
 function paintSel() {
-  document.querySelectorAll(".thumb").forEach((b) => b.classList.toggle("sel", selPages.has(Number(b.dataset.n))));
-  const bar = $("thumbSel"); if (!bar) return;
-  bar.hidden = !selPages.size;
   const c = selPages.size;
-  $("dlSelBtn").textContent = `⬇ Télécharger ${c} page${c > 1 ? "s" : ""}`;
-  $("dlSelBtn").title = "Télécharge un PDF avec seulement les pages choisies (Ctrl+clic pour en ajouter, Maj+clic pour une plage)";
+  $("thumbs").classList.toggle("has-sel", c > 0);
+  document.querySelectorAll(".thumb").forEach((b) => b.classList.toggle("sel", selPages.has(Number(b.dataset.n))));
+  document.querySelectorAll(".thumbchk").forEach((k) => { k.checked = selPages.has(Number(k.dataset.n)); });
+  const bar = $("thumbSel"); if (!bar) return;
+  bar.hidden = !c;
+  $("thumbCount").textContent = `${c} page${c > 1 ? "s" : ""} choisie${c > 1 ? "s" : ""}`;
+  const all = $("selAllBtn"); if (all) all.classList.toggle("on", c > 0 && c === pdfDoc?.numPages);
 }
 
 function refreshThumbLabels() { // numéros affichés, épingles, bouton « première page »

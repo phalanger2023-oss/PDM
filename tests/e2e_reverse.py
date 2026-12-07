@@ -8,6 +8,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1200, 'height': 900}, accept_downloads=True); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     open_doc(pg, 'Multi.pdf'); pg.click('#thumbsBtn') if pg.evaluate("$('thumbs').hidden") else None; pg.wait_for_timeout(600)
+    pg.click('#thumbMoreBtn')
     with pg.expect_download() as d: pg.click('#revAllBtn')
     d.value.save_as('/tmp/inv.pdf'); doc = pymupdf.open('/tmp/inv.pdf'); txt = [x.get_text()[:6] for x in doc]; print(txt)
     assert doc.page_count == 3 and txt == ['Page 3', 'Page 2', 'Page 1'], txt

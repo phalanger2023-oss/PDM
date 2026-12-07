@@ -954,3 +954,125 @@ body.panning, body.panning * { cursor: grabbing !important; user-select: none !i
 .rubber { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 @media (max-width: 700px) { .tool { width: calc(38px * var(--ui)); height: calc(38px * var(--ui)); } .toolbar { gap: 4px; padding: 4px 8px; } }
+
+/* =====================================================================================
+   PDM 1.9 : nouvelle esthétique, plus aérée et plus sobre (menus fins, coins arrondis).
+   Tout ce bloc ne touche qu'à l'apparence (couleurs, arrondis, ombres, espaces) : les
+   dimensions des panneaux (miniatures 118 px, options 128 px) sont inchangées.
+   Les couleurs et l'arrondi choisis dans « Personnaliser l'interface » restent prioritaires.
+   ===================================================================================== */
+:root {
+  --radius: 10px;
+  --border: color-mix(in srgb, var(--text) 8%, var(--surface));
+  --hover: color-mix(in srgb, var(--text) 5%, var(--surface));
+  --tint: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  --shadow: 0 1px 2px rgba(15, 15, 15, .06), 0 2px 8px rgba(15, 15, 15, .06);
+  --shadow-lg: 0 12px 40px rgba(15, 15, 15, .16), 0 2px 8px rgba(15, 15, 15, .06);
+}
+/* Barre du haut : fine, légèrement translucide, sans trait dur */
+.topbar { background: var(--surface); border-bottom: 0; box-shadow: 0 1px 0 var(--border), 0 6px 20px -12px rgba(15, 15, 15, .18); }
+.toolbar { padding: 9px 18px 3px; gap: 10px; }
+.ctxbar { background: transparent; border-top: 1px solid var(--border); }
+.sep { background: var(--border); margin: 0 -2px; height: calc(18px * var(--ui)); }
+.status, .zoomlabel, .ctxtitle { letter-spacing: .01em; }
+.layerline { padding: 0 18px 5px; }
+
+/* Boutons : fantômes, arrondis, discrets */
+.tool { border-radius: calc(var(--radius) + 1px); }
+.tool:hover:not(:disabled) { background: var(--hover); }
+.tool:disabled { opacity: .32; }
+.tool.primary { border-radius: 999px; width: calc(38px * var(--ui)); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); }
+.tool.toggle { border-color: var(--border); border-radius: calc(var(--radius) + 1px); }
+.tool.toggle[aria-pressed="true"], .tool[aria-pressed="true"]:not(.primary) { background: var(--tint); color: var(--accent); border-color: transparent; }
+.btn { border-radius: calc(var(--radius) + 2px); padding: 8px 16px; border-color: var(--border); box-shadow: 0 1px 1px rgba(15, 15, 15, .03); }
+.btn.primary { box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 30%, transparent); }
+.btn.big { padding: 12px 24px; }
+
+/* Groupes d'outils : une « pilule » douce, l'outil actif ressort en blanc */
+.modes { border: 0; border-radius: calc(var(--radius) + 4px); padding: 3px; gap: 2px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
+.seg span, .seg-btn { border-radius: calc(var(--radius) + 1px); border-left: 0 !important; }
+.seg input:checked + span, .seg-btn.active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(15, 15, 15, .16), 0 0 0 1px var(--border); }
+.seg:hover span:not(:active), .seg-btn:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.seg input:checked + span:hover, .seg-btn.active:hover { background: var(--surface); }
+.seg input:focus-visible + span { outline-offset: 0; }
+
+/* Champs : fond doux, pas de cadre tant qu'on ne les touche pas */
+.ctxbar select, .ctxbar input[type=number], .pager input, #findInput, input[type=color] { border-color: transparent; background: color-mix(in srgb, var(--text) 5%, var(--surface)); border-radius: calc(var(--radius) - 1px); }
+.ctxbar select:hover, .ctxbar input[type=number]:hover, .pager input:hover, #findInput:hover { background: color-mix(in srgb, var(--text) 8%, var(--surface)); }
+.ctxbar select:focus, .ctxbar input[type=number]:focus, .pager input:focus, #findInput:focus { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 0; background: var(--surface); }
+input[type=color] { padding: 3px; }
+.sw { border-width: 2px; box-shadow: 0 0 0 1px var(--border); }
+.sw.active { box-shadow: 0 0 0 2px var(--accent); }
+#docname { border-radius: calc(var(--radius) - 1px); font-weight: 600; }
+#docname:hover { border-color: transparent; background: var(--hover); }
+
+/* Panneaux d'options et menus : arrondis, légers, sans cadre dur */
+@media (min-width: 900px) {
+  .ctxbar:not(#findbar):not([hidden]) { border-right: 0; box-shadow: 1px 0 0 var(--border); background: var(--surface); padding-top: 14px; }
+}
+.popover, .pgmenu, .alignmenu, .cardmenu { border: 0; border-radius: 16px; box-shadow: var(--shadow-lg); background: var(--surface); }
+.popover { padding: 10px; }
+.menu { padding: 8px; }
+.menu-title { padding: 10px 12px 4px; }
+.menu-item { border-radius: 10px; padding: 9px 12px; }
+.pgmenu { min-width: 232px; padding: 6px; }
+.pgitem { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
+.pgitem .ic { width: 16px; height: 16px; color: var(--muted); }
+.pgitem:hover { background: var(--hover); }
+.pgitem:hover .ic { color: var(--text); }
+.pgitem.danger, .pgitem.danger .ic { color: var(--danger); }
+.pgsep { height: 1px; margin: 5px 6px; background: var(--border); }
+.alignitem, .mi { border-radius: 8px; }
+.toast, .dlg, .rel-dlg { border-radius: 16px; }
+.dlg { border: 0; box-shadow: var(--shadow-lg); padding: 18px; }
+.dlg-input, .dlg-btns button { border-radius: 10px; }
+
+/* Pages et zone de lecture */
+.page { border-radius: 3px; box-shadow: 0 1px 2px rgba(15, 15, 15, .06), 0 10px 30px -6px rgba(15, 15, 15, .14); }
+#viewer { gap: 22px; padding-top: 28px; }
+
+/* ---------- Panneau des pages ---------- */
+.thumbs { width: 118px; padding: 0 8px 28px; gap: 0; border-right: 0; box-shadow: 1px 0 0 var(--border); background: var(--surface); }
+.thumbhead { position: sticky; top: 0; z-index: 3; width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 6px; background: var(--surface); }
+.thumbtools { display: flex; justify-content: space-between; gap: 2px; padding: 3px; border-radius: 14px; background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
+.tbtn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: transparent; color: var(--text); cursor: pointer; }
+.tbtn .ic { width: 16px; height: 16px; }
+.tbtn:hover { background: var(--hover); }
+.tbtn.on { background: var(--tint); color: var(--accent); }
+.tbtn.accent { color: var(--accent); }
+.tbtn.danger { color: var(--danger); }
+.tbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.thumbsel { position: static; width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 7px 4px 5px; border: 0; border-radius: 14px; background: var(--tint); }
+.thumbsel[hidden] { display: none; }
+.thumbcount { text-align: center; font-size: 11px; font-weight: 600; color: var(--accent); }
+.thumbacts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; justify-items: center; }
+.thumbacts .tbtn { width: 24px; height: 24px; border-radius: 8px; }
+.thumbacts .tbtn:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.thumbpins { display: flex; flex-wrap: wrap; gap: 3px; }
+.thumbpins:empty { display: none; }
+.thumbw { position: relative; width: 100%; display: flex; justify-content: center; border-radius: 12px; }
+.thumb { width: 100%; padding: 5px 5px 3px; gap: 3px; border: 0; border-radius: 12px; font-size: 11px; box-shadow: none; }
+.thumb canvas { border-radius: 4px; box-shadow: 0 1px 2px rgba(15, 15, 15, .12), 0 3px 10px -2px rgba(15, 15, 15, .14); }
+.thumb:hover { background: var(--hover); }
+.thumb.current { background: var(--tint); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+.thumb.sel { background: var(--tint); }
+.thumb.sel::after { content: none; }
+.thumbchk { position: absolute; top: 9px; left: 9px; z-index: 2; width: 17px; height: 17px; margin: 0; cursor: pointer; opacity: 0; transition: opacity .12s ease; accent-color: var(--accent); }
+.thumbw:hover .thumbchk, .thumbs.has-sel .thumbchk, .thumbchk:checked, .thumbchk:focus-visible { opacity: 1; }
+@media (hover: none) { .thumbchk { opacity: 1; } }
+.thumbpin { top: 7px; right: 8px; }
+.thumbgap { position: relative; display: block; flex: none; width: 100%; height: 12px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; color: var(--accent); }
+.thumbgap::before { content: ""; position: absolute; left: 10px; right: 10px; top: 50%; height: 2px; margin-top: -1px; border-radius: 2px; background: var(--accent); opacity: 0; transition: opacity .12s ease; }
+.thumbgap .ic { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; padding: 2px; border-radius: 50%; background: var(--accent); color: var(--accent-contrast); stroke-width: 3; opacity: 0; transition: opacity .12s ease; }
+.thumbgap:hover::before, .thumbgap:hover .ic, .thumbgap:focus-visible::before, .thumbgap:focus-visible .ic { opacity: 1; }
+@media (hover: none) { .thumbgap { height: 8px; } }
+.thumbw.dragging { opacity: .35; }
+.thumbw.drop-before::before, .thumbw.drop-after::after { content: ""; position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 3px; background: var(--accent); z-index: 5; }
+.thumbw.drop-before::before { top: -8px; } .thumbw.drop-after::after { bottom: -8px; }
+
+/* Accueil : plus d'air, cartes plus douces */
+.hero { padding: 48px 0 40px; }
+.brand-mark { border-radius: 22px; box-shadow: var(--shadow); }
+.resume-card { border-radius: 20px; box-shadow: var(--shadow); }
+.home-inner { max-width: 1080px; }
+@media (max-width: 700px) { .toolbar { padding: 8px 10px 2px; } .layerline { padding: 0 10px 4px; } }

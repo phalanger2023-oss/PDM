@@ -1200,6 +1200,8 @@ def _page_op_state(state, op, wanted, mapping, deg, sizes):
                 if n in wanted:
                     continue
                 new.append({**it, "page": mapping[n]})
+            elif op in ("reorder", "blank"):
+                new.append({**it, "page": mapping.get(n, n)})
             elif op == "duplicate":
                 new.append({**it, "page": mapping[n]})
                 if n in wanted:
@@ -1249,7 +1251,7 @@ def page_ops(name):
         return jsonify(error="Document introuvable"), 404
     d = request.get_json(silent=True) or {}
     op = d.get("action")
-    if op not in ("rotate", "duplicate", "delete"):
+    if op not in ("rotate", "duplicate", "delete", "reorder", "blank"):
         return jsonify(error="Action inconnue"), 400
     deg = int(d.get("deg") or 90) % 360
     if op == "rotate" and deg not in (90, 180, 270):
@@ -1257,7 +1259,24 @@ def page_ops(name):
     doc = pymupdf.open(stream=p.read_bytes(), filetype="pdf")
     total = doc.page_count
     wanted = sorted({int(n) for n in (d.get("pages") or []) if isinstance(n, (int, float)) and 1 <= int(n) <= total})
-    if not wanted:
+    order, after, count = [], 0, 1
+    if op == "reorder":  # nouvel ordre : order[i] = ancien numéro de la page qui devient la page i+1
+        try:
+            order = [int(n) for n in (d.get("order") or [])]
+        except (TypeError, ValueError):
+            order = []
+        if sorted(order) != list(range(1, total + 1)):
+            doc.close(); return jsonify(error="Ordre invalide"), 400
+        if order == list(range(1, total + 1)):
+            doc.close(); return jsonify(ok=True, pages=total)
+    elif op == "blank":  # pages blanches insérées après la page « after » (0 = au tout début)
+        try:
+            after, count = int(d.get("after", 0)), int(d.get("count") or 1)
+        except (TypeError, ValueError):
+            doc.close(); return jsonify(error="Position invalide"), 400
+        if not (0 <= after <= total) or not (1 <= count <= 50):
+            doc.close(); return jsonify(error="Position invalide"), 400
+    elif not wanted:
         doc.close(); return jsonify(error="Aucune page valide"), 400
     if op == "delete" and len(wanted) >= total:
         doc.close(); return jsonify(error="Impossible de supprimer toutes les pages"), 400
@@ -1283,6 +1302,14 @@ def page_ops(name):
             if i in wanted:
                 continue
             k += 1; mapping[i] = k
+    elif op == "reorder":
+        doc.select([n - 1 for n in order])
+        mapping = {old: new + 1 for new, old in enumerate(order)}
+    elif op == "blank":
+        ref = doc[max(after, 1) - 1].rect  # même format que la page voisine (taille vue à l'écran)
+        for _ in range(count):
+            doc.new_page(pno=after, width=ref.width, height=ref.height)
+        mapping = {i: (i if i <= after else i + count) for i in range(1, total + 1)}
     else:  # duplicate : chaque page choisie est suivie de sa copie
         for n in reversed(wanted):
             doc.fullcopy_page(n - 1, n)
@@ -1291,6 +1318,7 @@ def page_ops(name):
             k += 1; mapping[i] = k
             if i in wanted:
                 k += 1
+    new_total = doc.page_count
     data = doc.tobytes(garbage=1, deflate=True)
     doc.close()
     tmp = p.with_name(p.name + ".tmp"); tmp.write_bytes(data); tmp.replace(p)
@@ -1308,7 +1336,7 @@ def page_ops(name):
             if isinstance(x, int) and x in mapping and not (op == "delete" and x in wanted):
                 pins.append(mapping[x])
         m["pins"] = sorted(set(pins)); write_json_atomic(meta_file(name), m)
-    return jsonify(ok=True, pages=len(data) and (total - len(wanted) if op == "delete" else total + len(wanted) if op == "duplicate" else total))
+    return jsonify(ok=True, pages=new_total)
 
 @app.post("/api/docs/<name>/download")
 def doc_download(name):

@@ -8,6 +8,20 @@ Catégories : nouveautes, ameliorations, corrections. `date` : AAAA-MM-JJ (None 
 
 RELEASES = [
     {
+        "version": "1.9.0", "date": "2026-12-07",
+        "nouveautes": [
+            "Panneau des pages refait : une petite barre en haut (tout sélectionner, ajouter une page blanche, menu « Plus »), une case à cocher sur chaque miniature (ou Ctrl+clic, Maj+clic pour une plage) et, dès qu'une page est choisie, une barre d'actions : tourner à gauche ou à droite, imprimer, télécharger, dupliquer, télécharger à l'envers, supprimer.",
+            "Réordonner les pages : glisser-déposer une miniature (ou toutes les pages choisies d'un coup) à la nouvelle place ; ou clic droit → Monter / Descendre (utile au doigt). Les zones, formes, notes, surlignages et épingles suivent la nouvelle numérotation.",
+            "Pages blanches : un « + » apparaît au survol entre deux miniatures pour en insérer une à cet endroit ; le bouton du panneau en ajoute une après la page affichée ; clic droit → Page blanche avant / après. Elle prend le format de la page voisine.",
+            "Impression : des pages choisies (clic droit ou barre d'actions) ou de tout le document (menu « Plus » du panneau), avec vos annotations.",
+            "Nouvelle esthétique plus sobre et aérée : barre du haut fine, groupes d'outils en pilule douce, boutons et champs arrondis, menus plus légers, miniatures et fenêtres harmonisées. Vos couleurs et votre arrondi personnalisés restent prioritaires.",
+        ],
+        "ameliorations": [
+            "Le numéro de la première page, les épingles et « tout télécharger à l'envers » restent disponibles, regroupés dans le menu « Plus » du panneau des pages.",
+        ],
+        "corrections": [],
+    },
+    {
         "version": "1.8.0", "date": "2026-12-03",
         "nouveautes": [
             "Sélection multiple façon Canva : Ctrl (ou Maj) + glisser sur le vide d'une page trace un cadre qui sélectionne les zones de texte et les formes touchées ; en faire glisser une déplace tout le groupe d'un coup.",

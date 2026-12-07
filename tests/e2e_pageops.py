@@ -29,6 +29,13 @@ try:
         # supprimer la page 1 : la zone (page 3) passe en page 2
         pg.locator('.thumb').nth(0).click(button='right'); pg.click('.pgitem:has-text("Supprimer")'); pg.wait_for_timeout(1800)
         print('pages', pages_count(), 'zone page', pg.evaluate("textboxes[0].page")); assert pages_count() == 3 and pg.evaluate("textboxes[0].page") == 2
+        # réordonner : la page 2 passe en dernier → la zone (page 2) suit en page 3 ; page blanche avant la page 1 → page 4
+        pg.wait_for_selector('.thumb >> nth=2'); pg.wait_for_timeout(500)
+        pg.locator('.thumb').nth(1).click(button='right'); pg.click('.pgitem:has-text("Descendre")'); pg.wait_for_timeout(2200)
+        print('zone après descente', pg.evaluate("textboxes[0].page")); assert pg.evaluate("textboxes[0].page") == 3
+        pg.wait_for_selector('.thumb >> nth=2'); pg.wait_for_timeout(500)
+        pg.locator('.thumb').nth(0).click(button='right'); pg.click('.pgitem:has-text("Page blanche avant")'); pg.wait_for_timeout(2200)
+        print('zone après page blanche', pg.evaluate("textboxes[0].page"), 'pages', pages_count()); assert pages_count() == 4 and pg.evaluate("textboxes[0].page") == 4
         print('erreurs', errs); assert not errs; print('OK'); b.close()
 finally:
     try: urllib.request.urlopen(urllib.request.Request(B + f'/api/docs/{name}', method='DELETE'))
