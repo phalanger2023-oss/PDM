@@ -1209,3 +1209,6 @@ body.show-labels .topbar .seg > span[data-label] { flex-direction: column; heigh
 .tx-paper hr.pagebreak::after { content: "saut de page"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: var(--surface, #fff); padding: 0 10px; font-size: 11px; color: var(--muted, #888); }
 .tx-count { color: var(--muted); font-size: 12px; white-space: nowrap; margin-right: 4px; }
 #mathEd math-field { outline: none; } #mathEd math-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+#mathEd .me-chip[data-n] { position: relative; }
+#mathEd .me-chip[data-n]::before { content: attr(data-n); position: absolute; top: 1px; left: 3px; font-size: 8.5px; line-height: 1; color: var(--muted); opacity: .8; }

@@ -135,7 +135,7 @@
       ["a⁄b", "\\frac{#?}{#?}"], ["x²", "#?^{2}"], ["xⁿ", "#?^{#?}"], ["xₙ", "#?_{#?}"], ["√", "\\sqrt{#?}"], ["ⁿ√", "\\sqrt[#?]{#?}"],
       ["( )", "\\left(#?\\right)"], ["| |", "\\left|#?\\right|"], ["±", "\\pm "], ["×", "\\times "], ["÷", "\\div "], ["·", "\\cdot "],
       ["≤", "\\le "], ["≥", "\\ge "], ["≠", "\\ne "], ["≈", "\\approx "], ["∞", "\\infty "], ["°", "^{\\circ}"], ["%", "\\%"],
-      ["π", "\\pi "], ["α", "\\alpha "], ["β", "\\beta "], ["θ", "\\theta "], ["λ", "\\lambda "], ["Δ", "\\Delta "], ["Ω", "\\Omega "], ["µ", "\\mu "], ["φ", "\\varphi "],
+      ["Texte", "\\text{#?}"], ["x̄", "\\overline{x}"], ["σ", "\\sigma "], ["π", "\\pi "], ["α", "\\alpha "], ["β", "\\beta "], ["θ", "\\theta "], ["λ", "\\lambda "], ["Δ", "\\Delta "], ["Ω", "\\Omega "], ["µ", "\\mu "], ["φ", "\\varphi "],
     ],
     "Analyse": [
       ["lim", "\\lim_{#? \\to #?} #?"], ["∑", "\\sum_{#?}^{#?} #?"], ["∏", "\\prod_{#?}^{#?} #?"], ["∫", "\\int #? \\,d#?"], ["∫ₐᵇ", "\\int_{#?}^{#?} #? \\,d#?"],
@@ -146,7 +146,7 @@
     "Algèbre": [
       ["Système", "\\begin{cases} #? \\\\ #? \\end{cases}"], ["Matrice 2×2", "\\begin{pmatrix} #? & #? \\\\ #? & #? \\end{pmatrix}"], ["Matrice 3×3", "\\begin{pmatrix} #? & #? & #? \\\\ #? & #? & #? \\\\ #? & #? & #? \\end{pmatrix}"],
       ["Déterminant", "\\begin{vmatrix} #? & #? \\\\ #? & #? \\end{vmatrix}"], ["Aligné", "\\begin{aligned} #? &= #? \\\\ &= #? \\end{aligned}"], ["Vecteur", "\\vec{#?}"], ["Vecteur col.", "\\begin{pmatrix} #? \\\\ #? \\end{pmatrix}"],
-      ["Binôme", "\\binom{#?}{#?}"], ["Δ = b²−4ac", "\\Delta = b^{2} - 4ac"], ["Racines", "x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}"], ["⇒", "\\Rightarrow "], ["⇔", "\\Leftrightarrow "],
+      ["Binôme", "\\binom{#?}{#?}"], ["Δ = b²−4ac", "\\Delta = b^{2} - 4ac"], ["Racines", "x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}"], ["(a+b)²", "(a+b)^{2} = a^{2} + 2ab + b^{2}"], ["(a−b)²", "(a-b)^{2} = a^{2} - 2ab + b^{2}"], ["a²−b²", "a^{2} - b^{2} = (a-b)(a+b)"], ["⇒", "\\Rightarrow "], ["⇔", "\\Leftrightarrow "],
       ["∀", "\\forall "], ["∃", "\\exists "], ["∪", "\\cup "], ["∩", "\\cap "], ["⊂", "\\subset "], ["∅", "\\emptyset "], ["barré", "\\cancel{#?}"], ["⏞", "\\overbrace{#?}^{#?}"],
     ],
     "Géométrie": [
@@ -166,6 +166,14 @@
     ],
   };
 
+  // ---------- formules récentes (mémorisées sur cet appareil) ----------
+  const RECENT_KEY = "pdm.mathRecent";
+  const recents = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]").filter((s) => typeof s === "string").slice(0, 14); } catch (e) { return []; } };
+  function rememberRecent(latex) {
+    latex = (latex || "").trim(); if (!latex || latex.length > 400) return;
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify([latex, ...recents().filter((x) => x !== latex)].slice(0, 14))); } catch (e) {}
+  }
+
   // ---------- éditeur ----------
   let ed = null;       // éléments de l'éditeur
   let cur = null;      // { tb, mode, mf }
@@ -181,7 +189,7 @@
           <button type="button" class="me-tab" data-mode="visual" role="tab" title="Saisie visuelle : raccourcis façon calculatrice, champs à compléter (Ctrl+E)">Visuel</button>
           <button type="button" class="me-tab" data-mode="code" role="tab" title="Code LaTeX avec aperçu en direct (Ctrl+E)">Code</button>
         </div>
-        <span class="me-hint">Ctrl+Entrée ou Échap : terminer · Ctrl+E : Visuel ⇄ Code · Tab : champ suivant</span>
+        <span class="me-hint">Ctrl+Entrée / Échap : terminer · Maj+Entrée : formule suivante · Alt+1…9 : gabarit · Ctrl+E : Visuel ⇄ Code</span>
         <button type="button" class="me-kb" title="Clavier virtuel de symboles" aria-label="Clavier virtuel">⌨</button>
         <button type="button" class="me-close" title="Terminer (Échap)" aria-label="Terminer">✓</button>
       </div>
@@ -205,7 +213,9 @@
       const k = e.key.toLowerCase();
       if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); e.stopPropagation(); closeEditor(); }
       else if ((e.ctrlKey || e.metaKey) && k === "e") { e.preventDefault(); e.stopPropagation(); switchMode(cur?.mode === "visual" ? "code" : "visual"); }
-      else if ((e.ctrlKey || e.metaKey) && e.altKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const names = Object.keys(PALETTE); showCat(names[+e.key - 1]); }
+      else if ((e.ctrlKey || e.metaKey) && e.altKey && /^[1-7]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const names = [...Object.keys(PALETTE), "Récentes"]; if (names[+e.key - 1]) showCat(names[+e.key - 1]); }
+      else if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); ed.chips.querySelector(`.me-chip[data-n="${e.key}"]`)?.click(); }
+      else if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); closeEditor(true); }
       else e.stopPropagation(); // les raccourcis de l'appli (S, M, P…) ne doivent pas se déclencher pendant la saisie
     });
     Object.keys(PALETTE).forEach((name, i) => {
@@ -214,6 +224,9 @@
       b.addEventListener("click", () => showCat(name));
       ed.cats.appendChild(b);
     });
+    const rb = document.createElement("button");
+    rb.type = "button"; rb.className = "me-cat"; rb.textContent = "Récentes"; rb.title = "Vos dernières formules (Ctrl+Alt+7)";
+    rb.addEventListener("click", () => showCat("Récentes")); ed.cats.appendChild(rb);
     document.addEventListener("mousedown", (e) => { // clic ailleurs dans le document : on termine (la formule reste)
       if (cur && !root.hidden && !root.contains(e.target) && !e.target.closest("#mathBtn") && !e.target.closest("math-field") && !document.querySelector("body > .ML__keyboard, .MLK__backdrop")?.contains(e.target)) closeEditor();
     }, true);
@@ -223,9 +236,12 @@
   function showCat(name) {
     ed.cats.querySelectorAll(".me-cat").forEach((b) => b.classList.toggle("on", b.textContent === name));
     ed.chips.textContent = "";
-    for (const [label, latex] of PALETTE[name]) {
+    const items = name === "Récentes" ? recents().map((l) => [l.length > 18 ? l.slice(0, 17) + "…" : l, l]) : PALETTE[name];
+    let n = 0;
+    for (const [label, latex] of items) {
       const b = document.createElement("button");
       b.type = "button"; b.className = "me-chip"; b.textContent = label; b.title = latex.replace(/#\?/g, "▢");
+      if (++n <= 9) b.dataset.n = n;
       b.addEventListener("mousedown", (e) => e.preventDefault()); // garde le focus dans le champ
       b.addEventListener("click", () => insertTemplate(latex));
       ed.chips.appendChild(b);
@@ -266,7 +282,7 @@
         mf.smartFence = true; mf.smartMode = false;
         mf.inlineShortcuts = { ...mf.inlineShortcuts, vec: "\\vec{#?}", mat: "\\begin{pmatrix} #? & #? \\\\ #? & #? \\end{pmatrix}", sys: "\\begin{cases} #? \\\\ #? \\end{cases}", deg: "^{\\circ}", dx: "\\,dx", rac: "\\sqrt{#?}", frac: "\\frac{#?}{#?}", lim: "\\lim_{#? \\to #?}", sum: "\\sum_{#?}^{#?}", int: "\\int_{#?}^{#?}", Delta: "\\Delta", ds: "\\displaystyle", ang: "\\widehat{#?}", seg: "\\overline{#?}" };
         mf.addEventListener("input", () => { if (cur) change(mf.value, true); });
-        mf.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.ctrlKey && !e.shiftKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); closeEditor(); } }, true);
+        mf.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); closeEditor(e.shiftKey); } }, true);
       }
       cur.mf.value = latex;
       ed.visual.hidden = false; ed.code.hidden = true;
@@ -277,6 +293,8 @@
     }
     preview(latex);
   }
+  // MathLive transforme une touche Entrée en saut de ligne : à la fermeture on retire ce bloc multi-ligne vide
+  const unwrapLines = (s) => { const r = /^\\displaylines\{(.*?)\\\\ ?\}$/s.exec(s || ""); return r && !r[1].includes("\\\\") ? r[1] : s; };
   const currentLatex = () => (cur.mode === "visual" && cur.mf ? cur.mf.value : ed.code.value);
 
   // Une modification : on met la formule à jour dans le document (aperçu direct derrière l'éditeur)
@@ -316,9 +334,12 @@
     }
   }
 
-  function closeEditor() {
+  function closeEditor(next) {
     if (!cur) return;
     const { tb } = cur;
+    let fin = currentLatex();
+    if (cur.mode === "visual" && cur.mf) { const u = unwrapLines(fin); if (u !== fin) { change(u); fin = u; } }
+    rememberRecent(fin);
     if (cur.mode && prefs.mathMode !== cur.mode) { prefs.mathMode = cur.mode; savePrefs(); applyPrefs(); } // le dernier mode utilisé devient le mode d'ouverture
     clearTimeout(renderTimer);
     if (window.mathVirtualKeyboard) try { window.mathVirtualKeyboard.hide(); } catch (e) {}
@@ -328,7 +349,13 @@
     if (tb.detached) { tb.onDone(latexOf(tb).trim()); return; }
     const empty = !latexOf(tb).trim();
     if (empty) { textboxes = textboxes.filter((x) => x !== tb); if (selected === tb) selected = null; markDirty(); redraw(); }
-    else { paintBox(tb); boxEls.get(tb)?.classList.remove("editing"); redraw(); select(tb); }
+    else {
+      paintBox(tb); boxEls.get(tb)?.classList.remove("editing"); redraw(); select(tb);
+      if (next === true) setTimeout(() => { // Maj+Entrée : nouvelle formule juste en dessous (après que la précédente a pris sa vraie hauteur), même taille et même couleur
+        const h = Math.max(tb.y1 - tb.y0, tb.size * 1.6), nt = { ...tb, paras: [[]], y0: tb.y1 + 4, y1: tb.y1 + 4 + h, z: nextZ(), autow: true, math: true };
+        delete nt.svg; textboxes.push(nt); selected = nt; markDirty(); redraw(); openEditor(nt, true);
+      }, 180);
+    }
   }
 
   // ---------- touche M, bouton ----------
