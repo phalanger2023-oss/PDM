@@ -1,0 +1,60 @@
+// Réglages en onglets (Apparence, Interface, Édition, Feuilles et formules) et libellés des outils.
+// Les réglages d'apparence existants (thème, palette, couleurs…) sont gérés par app.js ; ici : l'organisation et les nouveaux réglages.
+(function () {
+  "use strict";
+  const $s = (id) => document.getElementById(id);
+  const LABELS = { select: "Sélection", highlight: "Surligner", draw: "Dessin", note: "Note", text: "Texte", shape: "Formes", erase: "Gomme", native: "Éditer PDF" };
+  const IDLABELS = { mathBtn: "Formule", undo: "Annuler", redo: "Rétablir", zoomOut: "Zoom −", zoomIn: "Zoom +", fitWidth: "Largeur", thumbsBtn: "Pages", findBtn: "Chercher" };
+
+  // Chaque outil de la barre du haut reçoit un libellé court (affiché si « Icônes + texte » est choisi)
+  function tagLabels() {
+    document.querySelectorAll('.modes input[name="mode"]').forEach((inp) => { const s = inp.nextElementSibling; if (s && LABELS[inp.value]) s.dataset.label = LABELS[inp.value]; });
+    for (const [id, t] of Object.entries(IDLABELS)) { const b = $s(id); if (b) b.dataset.label = t; }
+  }
+
+  // ---- onglets ----
+  const tabs = [...document.querySelectorAll("#settings .settab")], panes = [...document.querySelectorAll("#settings .setpane")];
+  function showTab(name) {
+    if (!panes.some((p) => p.dataset.pane === name)) name = "apparence";
+    tabs.forEach((t) => { t.classList.toggle("on", t.dataset.tab === name); t.setAttribute("aria-selected", String(t.dataset.tab === name)); });
+    panes.forEach((p) => { p.hidden = p.dataset.pane !== name; });
+    try { localStorage.setItem("pdm.settingsTab", name); } catch (e) {}
+  }
+  tabs.forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
+  let last = "apparence"; try { last = localStorage.getItem("pdm.settingsTab") || last; } catch (e) {}
+  showTab(last);
+
+  // ---- nouveaux réglages ----
+  const bind = (selector, attr, key, after) => document.querySelectorAll(selector).forEach((b) =>
+    b.addEventListener("click", () => { let v = b.dataset[attr]; if (key === "labels") v = Number(v); prefs[key] = v; savePrefs(); applyPrefs(); if (after) after(); }));
+  bind("#labelsSeg [data-labels]", "labels", "labels", () => { if (typeof setTopbarH === "function") setTimeout(setTopbarH, 50); });
+  bind("#zoomOpenSeg [data-zoomopen]", "zoomopen", "zoomOpen");
+  bind("#sheetBgSeg [data-sheetbg]", "sheetbg", "sheetBg");
+  bind("#sheetModeSeg [data-sheetmode]", "sheetmode", "sheetMode");
+  bind("#mathModeSeg [data-mathmode]", "mathmode", "mathMode");
+  $s("mathSize").addEventListener("change", (e) => { prefs.mathSize = Math.min(Math.max(Number(e.target.value) || 18, 8), 72); savePrefs(); applyPrefs(); });
+
+  const _apply = window.applyPrefs;
+  window.applyPrefs = function () {
+    _apply();
+    document.body.classList.toggle("show-labels", Number(prefs.labels) === 1);
+    const on = (sel, attr, val) => document.querySelectorAll(sel).forEach((b) => b.classList.toggle("active", b.dataset[attr] === String(val)));
+    on("#labelsSeg [data-labels]", "labels", Number(prefs.labels) === 1 ? 1 : 0);
+    on("#zoomOpenSeg [data-zoomopen]", "zoomopen", prefs.zoomOpen === "fit" ? "fit" : "last");
+    on("#sheetBgSeg [data-sheetbg]", "sheetbg", ["lines", "grid"].includes(prefs.sheetBg) ? prefs.sheetBg : "blank");
+    on("#sheetModeSeg [data-sheetmode]", "sheetmode", prefs.sheetMode === "side" ? "side" : "focus");
+    on("#mathModeSeg [data-mathmode]", "mathmode", prefs.mathMode === "code" ? "code" : "visual");
+    if (document.activeElement !== $s("mathSize")) $s("mathSize").value = prefs.mathSize || 18;
+  };
+
+  // Zoom à l'ouverture : « Largeur de la fenêtre » ajuste chaque document ouvert
+  const _open = window.openDoc;
+  window.openDoc = async function (...args) {
+    const r = await _open(...args);
+    if (prefs.zoomOpen === "fit" && typeof pdfDoc !== "undefined" && pdfDoc && typeof fitWidthNow === "function") { try { await fitWidthNow(); } catch (e) {} }
+    return r;
+  };
+
+  tagLabels();
+  window.applyPrefs();
+})();

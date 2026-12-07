@@ -198,45 +198,88 @@
           </dl>
         </div>
         <div class="popover right" id="settings" hidden>
-          <div class="prow"><span>Thème</span>
+          <div class="settabs" role="tablist" aria-label="Réglages">
+            <button type="button" class="settab" role="tab" data-tab="apparence">Apparence</button>
+            <button type="button" class="settab" role="tab" data-tab="interface">Interface</button>
+            <button type="button" class="settab" role="tab" data-tab="edition">Édition</button>
+            <button type="button" class="settab" role="tab" data-tab="feuilles">Feuilles et formules</button>
+          </div>
+          <div class="setpane" data-pane="apparence">
+<div class="prow"><span>Thème</span>
             <div class="modes" id="themeSeg">
               <button class="seg-btn" data-theme="auto">Auto</button>
               <button class="seg-btn" data-theme="light">Clair</button>
               <button class="seg-btn" data-theme="dark">Sombre</button>
               <button class="seg-btn" data-theme="black">Noir profond</button>
             </div></div>
-          <div class="prow"><span>Palette</span>
+<div class="prow"><span>Palette</span>
             <div class="modes" id="paletteSeg">
               <button class="seg-btn" data-palette="notion">Notion</button>
               <button class="seg-btn" data-palette="papier">Papier</button>
               <button class="seg-btn" data-palette="ardoise">Ardoise</button>
               <button class="seg-btn" data-palette="foret">Forêt</button>
             </div></div>
-          <div class="prow"><span>Couleur d'accent</span>
+<div class="prow"><span>Couleur d'accent</span>
             <div class="swatches" id="accentSw"></div>
             <input type="color" id="accent" title="Autre couleur d'accent"></div>
-          <div class="prow"><span>Fond</span>
+<div class="prow"><span>Fond</span>
             <input type="color" id="bgColor" title="Couleur du fond de l'application"></div>
-          <div class="prow"><span>Barres et cartes</span>
+<div class="prow"><span>Barres et cartes</span>
             <input type="color" id="surfaceColor" title="Couleur des barres, cartes et fenêtres"></div>
-          <div class="prow"><span>Police</span>
+<div class="prow"><span>Police</span>
             <div class="modes" id="fontSeg">
               <button class="seg-btn" data-font="notion">Notion</button>
               <button class="seg-btn" data-font="sans">Classique</button>
               <button class="seg-btn" data-font="serif">Serif</button>
               <button class="seg-btn" data-font="mono">Mono</button>
             </div></div>
-          <div class="prow"><span>Coins arrondis</span>
+<div class="prow"><span>Coins arrondis</span>
             <input type="range" id="radius" min="0" max="16" step="1" title="Arrondi des coins"></div>
-          <div class="prow"><span>CSS personnalisé</span>
+<div class="prow"><span>CSS personnalisé</span>
             <textarea id="customCss" rows="4" spellcheck="false" placeholder=":root { --accent: #c2693c; }"></textarea></div>
-          <div class="prow"><span>Taille de l'interface</span>
+          </div>
+          <div class="setpane" data-pane="interface" hidden>
+<div class="prow"><span>Taille de l'interface</span>
             <div class="modes" id="uiSeg">
               <button class="seg-btn" data-ui="0.9">A</button>
               <button class="seg-btn" data-ui="1">A</button>
               <button class="seg-btn" data-ui="1.2">A</button>
             </div></div>
-          <div class="prow"><button id="resetPrefs" class="btn small">Réinitialiser</button></div>
+          <div class="prow"><span>Libellés sous les outils</span>
+            <div class="modes" id="labelsSeg">
+              <button class="seg-btn" data-labels="0">Icônes seules</button>
+              <button class="seg-btn" data-labels="1">Icônes + texte</button>
+            </div></div>
+          </div>
+          <div class="setpane" data-pane="edition" hidden>
+          <div class="prow"><span>Zoom à l'ouverture d'un document</span>
+            <div class="modes" id="zoomOpenSeg">
+              <button class="seg-btn" data-zoomopen="last">Dernier zoom</button>
+              <button class="seg-btn" data-zoomopen="fit">Largeur de la fenêtre</button>
+            </div></div>
+          <p class="sethint">Le zoom reste réglable à tout moment (Ctrl + molette, touche W pour ajuster à la largeur).</p>
+          </div>
+          <div class="setpane" data-pane="feuilles" hidden>
+          <div class="prow"><span>Fond des nouvelles feuilles</span>
+            <div class="modes" id="sheetBgSeg">
+              <button class="seg-btn" data-sheetbg="blank">Blanche</button>
+              <button class="seg-btn" data-sheetbg="lines">Lignes</button>
+              <button class="seg-btn" data-sheetbg="grid">Carreaux</button>
+            </div></div>
+          <div class="prow"><span>Affichage d'une feuille</span>
+            <div class="modes" id="sheetModeSeg">
+              <button class="seg-btn" data-sheetmode="focus">Feuille seule</button>
+              <button class="seg-btn" data-sheetmode="side">Côte à côte</button>
+            </div></div>
+          <div class="prow"><span>Taille d'une formule (points)</span>
+            <input type="number" id="mathSize" min="8" max="72" step="1" title="Taille de départ des nouvelles formules"></div>
+          <div class="prow"><span>Saisie des formules</span>
+            <div class="modes" id="mathModeSeg">
+              <button class="seg-btn" data-mathmode="visual">Visuel</button>
+              <button class="seg-btn" data-mathmode="code">Code</button>
+            </div></div>
+          </div>
+          <div class="setfoot"><button id="resetPrefs" class="btn small">Réinitialiser les réglages</button></div>
         </div>
       </div>
     </div>
@@ -496,6 +539,7 @@
   <script src="/static/nav.js"></script>
   <script src="/static/sheets.js"></script>
   <script src="/static/math.js"></script>
+  <script src="/static/settings.js"></script>
   <script src="/static/home.js"></script>
   <script src="/static/text.js"></script>
   <script src="/static/releases.js"></script>

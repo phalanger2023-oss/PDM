@@ -1148,3 +1148,42 @@ body.sheet-mode .page.sh-sheet { box-shadow: 0 1px 2px rgba(15, 15, 15, .08), 0 
 #mathEd .me-chip:hover { border-color: var(--accent, #3b82f6); background: var(--tint, #eef2ff); }
 body.math-editing .sheetbar { display: none; }
 @media (max-width: 700px) { #mathEd .me-hint { display: none; } }
+
+/* ---------- Réglages en onglets, libellés des outils, fenêtres plus soignées (PDM 1.9) ---------- */
+#settings { min-width: min(430px, 94vw); max-width: min(94vw, 470px); padding: 14px 16px 12px; }
+#settings .settabs { display: flex; gap: 2px; background: var(--hover); border-radius: 999px; padding: 3px; margin-bottom: 8px; }
+#settings .settab { flex: 1 1 auto; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+#settings .settab:hover { color: var(--text); }
+#settings .settab.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(15,15,15,.14); }
+#settings .setpane { max-height: min(60vh, 460px); overflow: auto; padding-right: 2px; }
+#settings .setpane[hidden] { display: none; }
+#settings .sethint { margin: 4px 2px 0; font-size: 12.5px; color: var(--muted); }
+#settings .setfoot { display: flex; justify-content: flex-end; border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; }
+#settings .prow { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 2px; }
+#settings .prow > span:first-child { flex: 1 1 auto; min-width: 0; }
+#settings .prow > :not(span:first-child) { flex: 0 0 auto; }
+#settings .prow textarea { flex: 1 1 100%; }
+#settings input[type=number] { width: 72px; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius, 8px); background: var(--bg); color: inherit; font: inherit; }
+.popover { animation: pop-in .14s ease-out; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+/* fenêtres de dialogue : fond flouté, apparition douce, boutons arrondis */
+.dlg-back { background: rgba(15, 15, 20, .38); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: dlg-fade .15s ease-out; }
+.dlg { border-radius: 16px; padding: 18px 18px 14px; gap: 10px; box-shadow: 0 24px 60px rgba(0,0,0,.28), 0 2px 10px rgba(0,0,0,.12); width: min(400px, 100%); animation: dlg-pop .17s cubic-bezier(.2,.9,.3,1.2); }
+.dlg-title { font-size: 1.08em; font-weight: 650; }
+.dlg-input { border-radius: 10px; padding: 8px 11px; }
+.dlg-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dlg-btns { gap: 8px; margin-top: 8px; }
+.dlg-btns button { border-radius: 999px; padding: 7px 18px; }
+.dlg-btns button:hover { background: var(--hover); }
+.dlg-btns .dlg-ok:hover { filter: brightness(1.08); background: var(--accent); }
+.dlg-btns .dlg-ok.danger:hover { background: #e03131; }
+@keyframes dlg-fade { from { opacity: 0; } }
+@keyframes dlg-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+.toast { border-radius: 999px; padding: 10px 20px; animation: dlg-pop .18s ease-out; }
+/* libellés sous les outils (réglage Interface) */
+body.show-labels .topbar [data-label]::after { content: attr(data-label); font-size: 10px; line-height: 1; margin-top: 3px; white-space: nowrap; font-weight: 500; letter-spacing: .01em; }
+body.show-labels .topbar .tool[data-label] { flex-direction: column; height: auto; min-height: calc(38px * var(--ui)); padding: 4px 7px; }
+body.show-labels .topbar .seg > span[data-label] { flex-direction: column; height: auto; min-height: calc(40px * var(--ui)); padding: 4px 7px; }
+@media (max-width: 899px) { body.show-labels .topbar [data-label]::after { display: none; } }
+#settings .prow:has(textarea) { flex-direction: column; align-items: stretch; gap: 4px; }
+#settings .prow textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--bg); color: inherit; font: 12.5px ui-monospace, Menlo, Consolas, monospace; resize: vertical; }

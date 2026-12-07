@@ -123,7 +123,7 @@
     const cur = ptrAt ? ptrAt.page : Math.min(Math.max(typeof curPage === "number" ? curPage : 1, 1), pages.length);
     const top = ptrAt ? ptrAt.y : Math.max(0, (window.scrollY - pages[cur - 1].div.offsetTop) / SCALE) + 80;
     const left = ptrAt ? ptrAt.x : 80;
-    const size = Math.max(defaults.size, 16);
+    const size = Math.min(Math.max(Number(prefs.mathSize) || 18, 8), 72);
     const tb = { page: cur, x0: left, y0: top, x1: left + 60, y1: top + size * 1.6, paras: [[]], ...defaults, size, fill: null, border: false, rot: 0, z: nextZ(), math: true, autow: true };
     textboxes.push(tb); selected = tb; markDirty(); redraw();
     openEditor(tb, true);
@@ -307,7 +307,7 @@
     showCat(ed.palCat || "Base");
     const latex = latexOf(tb);
     ed.code.value = latex;
-    await switchMode(/\\ce\s*\{/.test(latex) ? "code" : (localStorage.getItem("pdm.mathMode") || "visual"));
+    await switchMode(/\\ce\s*\{/.test(latex) ? "code" : (prefs.mathMode === "code" ? "code" : "visual"));
     const box = boxEls.get(tb);
     if (box) {
       box.classList.add("editing");
@@ -319,7 +319,7 @@
   function closeEditor() {
     if (!cur) return;
     const { tb } = cur;
-    try { localStorage.setItem("pdm.mathMode", cur.mode || "visual"); } catch (e) {}
+    if (cur.mode && prefs.mathMode !== cur.mode) { prefs.mathMode = cur.mode; savePrefs(); applyPrefs(); } // le dernier mode utilisé devient le mode d'ouverture
     clearTimeout(renderTimer);
     if (window.mathVirtualKeyboard) try { window.mathVirtualKeyboard.hide(); } catch (e) {}
     ed.root.hidden = true; document.body.classList.remove("math-editing");

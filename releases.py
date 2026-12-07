@@ -17,9 +17,11 @@ RELEASES = [
             "Nouvelle esthétique plus sobre et aérée : barre du haut fine, groupes d'outils en pilule douce, boutons et champs arrondis, menus plus légers, miniatures et fenêtres harmonisées. Vos couleurs et votre arrondi personnalisés restent prioritaires.",
             "Feuilles de développement : touche S (ou clic droit sur une page → Ajouter une feuille) crée une feuille parallèle liée à la page affichée, blanche, à lignes ou à carreaux (choix dans la barre du bas). Plusieurs feuilles par page, empilées l'une sous l'autre. Deux affichages : feuille seule au centre avec le cours estompé à gauche, ou cours et feuille côte à côte (Maj+S pour basculer). Un clic sur une miniature du cours ramène aux pages de base. Au téléchargement et à l'impression, chaque feuille suit sa page, l'une après l'autre.",
             "Formules mathématiques, physiques et chimiques : touche M (ou le bouton Σ) pose une formule à l'endroit du curseur. Deux saisies au choix, avec Ctrl+E pour passer de l'une à l'autre : « Visuel » (taper x^2, 3/4, sqrt… se transforme en vraie formule, Tab passe au champ suivant, clavier de symboles) ou « Code » LaTeX avec aperçu en direct. Des gabarits prêts à cliquer (analyse, algèbre, géométrie, physique, chimie : H2O, réactions, équilibres, unités…). Ctrl+Entrée ou Échap termine. Une formule se déplace, se redimensionne, se tourne et se copie comme une zone de texte, et elle est dessinée en vectoriel nette dans le PDF téléchargé ou imprimé, tout en restant modifiable (double-clic).",
+            "Réglages réorganisés en quatre onglets (Apparence, Interface, Édition, Feuilles et formules) : libellés sous les outils (icônes seules ou icônes + texte), zoom à l'ouverture (dernier zoom ou largeur de la fenêtre), fond et affichage par défaut des feuilles, taille et mode de saisie par défaut des formules.",
             "Accueil : une section « Récents » sous « Reprendre où vous en étiez » pour retrouver vite les derniers documents ouverts.",
         ],
         "ameliorations": [
+            "Fenêtres de dialogue, menus et messages plus soignés : fond flouté, coins très arrondis, apparition douce.",
             "Le numéro de la première page, les épingles et « tout télécharger à l'envers » restent disponibles, regroupés dans le menu « Plus » du panneau des pages.",
         ],
         "corrections": [],
