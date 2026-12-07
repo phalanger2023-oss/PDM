@@ -386,3 +386,24 @@ $("linkRenew").addEventListener("click", async () => {
   $("linkKey").value = (await r.json()).key;
   $("linkCopy").hidden = false;
 });
+
+
+// Fond de l'accueil : on vérifie que le logo s'affiche vraiment (image illisible → logo de base ; logo tout blanc → assombri)
+(function () {
+  const probe = new Image();
+  probe.onerror = () => document.body.classList.add("logo-fallback");
+  probe.onload = () => {
+    try {
+      const c = document.createElement("canvas"); c.width = c.height = 48;
+      const g = c.getContext("2d"); g.drawImage(probe, 0, 0, 48, 48);
+      const d = g.getImageData(0, 0, 48, 48).data; let n = 0, lum = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40) { n++; lum += (d[i] + d[i + 1] + d[i + 2]) / 3; }
+      if (n < 20) document.body.classList.add("logo-fallback");                 // rien de visible dessiné
+      else if (lum / n > 235) {                                                  // blanc sur transparent : on l'assombrit seulement sur un fond clair
+        const m = (getComputedStyle(document.body).backgroundColor.match(/\d+/g) || [247, 246, 243]).map(Number);
+        if ((m[0] + m[1] + m[2]) / 3 > 140) document.body.classList.add("logo-white");
+      }
+    } catch (e) {}
+  };
+  probe.src = "/home-logo.svg?" + Date.now();
+})();

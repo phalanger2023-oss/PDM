@@ -286,7 +286,7 @@
     setLatex(tb, latex);
     const box = boxEls.get(tb);
     if (box) { const e = box.querySelector(".ed"); e.innerHTML = parasToHtml(tb.paras); box._base = JSON.stringify(readParas(e)); }
-    markDirty();
+    if (!tb.detached) markDirty();
     clearTimeout(renderTimer);
     renderTimer = setTimeout(() => { paintBox(tb); }, 120);
     preview(latex);
@@ -301,7 +301,7 @@
   async function openEditor(tb, isNew) {
     buildEditor();
     if (cur) closeEditor();
-    select(tb);
+    if (!tb.detached) select(tb);
     cur = { tb, mode: null, mf: null, isNew: !!isNew, before: latexOf(tb) };
     ed.root.hidden = false; document.body.classList.add("math-editing");
     showCat(ed.palCat || "Base");
@@ -325,6 +325,7 @@
     ed.root.hidden = true; document.body.classList.remove("math-editing");
     if (cur.mf) { cur.mf.remove(); cur.mf = null; }
     cur = null;
+    if (tb.detached) { tb.onDone(latexOf(tb).trim()); return; }
     const empty = !latexOf(tb).trim();
     if (empty) { textboxes = textboxes.filter((x) => x !== tb); if (selected === tb) selected = null; markDirty(); redraw(); }
     else { paintBox(tb); boxEls.get(tb)?.classList.remove("editing"); redraw(); select(tb); }
@@ -340,6 +341,16 @@
   });
   window.addEventListener("DOMContentLoaded", () => {});
   document.getElementById("mathBtn")?.addEventListener("click", () => newFormula());
+  // Pour les documents texte : saisir une formule puis la recevoir en image (PNG net, 4×)
+  window.mathEditDetached = (latex, onDone) => { const tb = { detached: true, math: true, paras: [], color: "#000000", size: 16, onDone }; setLatex(tb, latex || ""); openEditor(tb, true); };
+  window.mathToPng = async (latex) => {
+    const r = await render(latex, "#000000"), svg = sizedSvg(r, 16, "#000000"), w = r.w * 16, h = r.h * 16, k = 4;
+    const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await img.decode();
+    const c = document.createElement("canvas"); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return { data: c.toDataURL("image/png"), w, h };
+  };
   window.mathNew = newFormula;
   window.mathOpen = openEditor;
 })();

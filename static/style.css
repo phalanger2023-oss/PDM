@@ -642,9 +642,11 @@ body.phone .tb-bottom { height: 16px; width: 56px; margin-left: -28px; bottom: -
 body.phone .colfav-btn { font-size: 20px; padding: 6px 8px; }
 
 /* Accueil : logo DeepWell en grand, très pâle, comme un fond d'écran (logo choisi dans DeepWell, sinon static/home-bg.svg) */
-body[data-view="home"]::before { content: ""; position: fixed; left: 50%; top: 50%; width: 78vmin; height: 78vmin; margin: -39vmin 0 0 -39vmin; background: url(/home-logo.svg) center / contain no-repeat; opacity: .07; pointer-events: none; z-index: 0; }
+body[data-view="home"]::before { content: ""; position: fixed; left: 50%; top: 50%; width: 78vmin; height: 78vmin; margin: -39vmin 0 0 -39vmin; background: url(/home-logo.svg) center / contain no-repeat; opacity: .12; pointer-events: none; z-index: 0; }
 body[data-view="home"] .home { position: relative; z-index: 1; }
-@media (prefers-color-scheme: dark) { body[data-view="home"]::before { opacity: .1; } }
+@media (prefers-color-scheme: dark) { body[data-view="home"]::before { opacity: .16; } }
+body.logo-fallback[data-view="home"]::before { background-image: url(/static/home-bg.svg); }
+body.logo-white[data-view="home"]::before { filter: invert(1); }  /* logo tout blanc : invisible sur fond clair, on l'assombrit */
 
 /* Logo : une simple feuille, sans fond, dans la couleur d'accent du site */
 .sheet-ico { display: inline-block; width: 26px; height: 26px; background: var(--accent, var(--text)); -webkit-mask: url(/static/logo.svg) center / contain no-repeat; mask: url(/static/logo.svg) center / contain no-repeat; vertical-align: middle; }
@@ -1193,3 +1195,14 @@ body.show-labels .topbar .seg > span[data-label] { flex-direction: column; heigh
 #help { max-height: 78vh; overflow: auto; }
 #help { min-width: min(620px, 94vw); max-width: min(94vw, 680px); }
 #help .keys { grid-template-columns: minmax(150px, auto) 1fr; }
+
+.dlg.nd { width: min(430px, 100%); }
+.dlg.nd .nd-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dlg.nd .nd-row > span { color: var(--muted); }
+.dlg.nd select.dlg-input { max-width: 240px; }
+.dlg.nd .nd-num { width: 80px; }
+
+/* Documents texte : saut de page visible, compteur de mots */
+.tx-paper hr.pagebreak { border: 0; border-top: 2px dashed var(--border, #bbb); margin: 22px 0; overflow: visible; height: 0; position: relative; }
+.tx-paper hr.pagebreak::after { content: "saut de page"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: var(--surface, #fff); padding: 0 10px; font-size: 11px; color: var(--muted, #888); }
+.tx-count { color: var(--muted); font-size: 12px; white-space: nowrap; margin-right: 4px; }

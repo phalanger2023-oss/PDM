@@ -1012,6 +1012,46 @@ def add_doc():
     return jsonify(name=name, **info)
 
 
+PAPER_SIZES = {"a3", "a4", "a5", "a6", "letter", "legal"}
+
+
+@app.post("/api/docs/new")
+def new_blank_doc():
+    """Crée un PDF vierge : format, orientation, nombre de pages et fond (blanc, lignes ou carreaux au choix)."""
+    b = request.get_json(silent=True) or {}
+    fmt = str(b.get("format") or "a4").lower()
+    if fmt not in PAPER_SIZES:
+        return jsonify(error="Format inconnu"), 400
+    bg = b.get("bg") if b.get("bg") in SHEET_BGS else "blank"
+    try:
+        count = int(b.get("pages", 1))
+    except (TypeError, ValueError):
+        return jsonify(error="Nombre de pages invalide"), 400
+    if not 1 <= count <= 200:
+        return jsonify(error="Entre 1 et 200 pages"), 400
+    w, h = pymupdf.paper_size(fmt)
+    if b.get("landscape"):
+        w, h = h, w
+    doc = pymupdf.open()
+    for _ in range(count):
+        page = doc.new_page(width=w, height=h)
+        _draw_sheet_bg(page, bg)
+    title = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", str(b.get("name") or "").strip())[:80].strip() or "Document vierge"
+    if title.lower().endswith(".pdf"):
+        title = title[:-4].strip() or "Document vierge"
+    name = unique_name(title + ".pdf")
+    doc.set_metadata({"title": title})
+    (DOCS / name).write_bytes(doc.tobytes(garbage=1, deflate=True))
+    doc.close()
+    where = norm_path(b.get("folder"))
+    if where:
+        m = read_dossiers()
+        m[name] = {**m.get(name, {}), "dossier": where}
+        write_dossiers(m)
+        remember(where)
+    return jsonify(name=name, pages=count)
+
+
 @app.get("/api/docs/<name>/annotations")
 def doc_annotations(name):
     p = doc_file(name)
@@ -1843,6 +1883,7 @@ def integration_logo():
     if not svg.strip():
         LOGO_FILE.unlink(missing_ok=True)
         return jsonify(ok=True, custom=False)
+    svg = _normalize_logo(svg)            # accepte aussi un fichier .svg complet (prologue xml, sans xmlns…)
     low = svg.lower()
     if len(svg) > 4_000_000 or not low.lstrip().startswith("<svg") or "<script" in low or "<foreignobject" in low or re.search(r"\son\w+\s*=", low):
         return jsonify(error="Logo refusé"), 400
@@ -1854,9 +1895,36 @@ def integration_logo():
 def home_logo():
     """Fond de l'accueil : le logo envoyé par DeepWell, sinon celui de base (static/home-bg.svg)."""
     path = LOGO_FILE if LOGO_FILE.exists() else Path(app.static_folder) / "home-bg.svg"
-    resp = send_file(path, mimetype="image/svg+xml", conditional=True)
+    try:
+        svg = _normalize_logo(path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        svg = _normalize_logo((Path(app.static_folder) / "home-bg.svg").read_text(encoding="utf-8"))
+    resp = Response(svg, mimetype="image/svg+xml")
     resp.headers["Cache-Control"] = "no-cache"
     return resp
+
+
+def _normalize_logo(svg):
+    """Un SVG collé tel quel dans une page s'affiche sans « xmlns » ni taille, mais pas en image de fond (Chrome / Chrome OS le laisse vide) :
+    on ajoute ce qui manque, sans toucher au dessin."""
+    svg = svg.lstrip("\ufeff \t\r\n")
+    svg = re.sub(r"^<\?xml[^>]*\?>\s*", "", svg)
+    svg = re.sub(r"<!DOCTYPE[^>]*>\s*", "", svg, count=1, flags=re.I)
+    m = re.search(r"<svg\b[^>]*>", svg, flags=re.I)
+    if not m:
+        return svg
+    tag, add = m.group(0), ""
+    if "xmlns=" not in tag:
+        add += ' xmlns="http://www.w3.org/2000/svg"'
+    if "xlink:" in svg and "xmlns:xlink=" not in tag:
+        add += ' xmlns:xlink="http://www.w3.org/1999/xlink"'
+    if not re.search(r"\sviewBox\s*=", tag, flags=re.I):
+        w = re.search(r"\swidth\s*=\s*[\"']?([\d.]+)(?:px)?[\"']?", tag)
+        h = re.search(r"\sheight\s*=\s*[\"']?([\d.]+)(?:px)?[\"']?", tag)
+        add += f' viewBox="0 0 {w.group(1)} {h.group(1)}"' if (w and h) else ' viewBox="0 0 512 512"'
+    if not re.search(r"\swidth\s*=", tag) or not re.search(r"\sheight\s*=", tag):
+        add += ' width="512" height="512"' if not re.search(r"\swidth\s*=", tag) and not re.search(r"\sheight\s*=", tag) else ""
+    return svg[:m.start()] + tag[:4] + add + tag[4:] + svg[m.end():] if add else svg
 
 
 # ---- Sauvegardes ----

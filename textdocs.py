@@ -58,6 +58,8 @@ class _Clean(HTMLParser):
             keep.append(f'src="{src}"')
             if a.get("alt"):
                 keep.append(f'alt="{_esc(a["alt"][:200])}"')
+        elif tag == "hr" and (a.get("class") or "") == "pagebreak":
+            keep.append('class="pagebreak"')
         elif tag in ("td", "th"):
             for k in ("colspan", "rowspan"):
                 if (a.get(k) or "").isdigit() and 1 <= int(a[k]) <= 50:
@@ -109,6 +111,7 @@ def html_to_pdf(html, title=""):
         return f'src="{name}"'
 
     body = re.sub(r'src="data:image/(\w+);base64,([^"]+)"', keep_img, sanitize_html(html))
+    body = body.replace('<hr class="pagebreak">', '<div style="page-break-before: always"></div>')
     story = pymupdf.Story(html=f"<html><body>{body or '<p></p>'}</body></html>", user_css=CSS, archive=images)
     buf = io.BytesIO()
     writer = pymupdf.DocumentWriter(buf)
@@ -161,7 +164,7 @@ def _styles(attrs):
 
 def html_to_docx(html):
     from docx import Document
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
     from docx.shared import Pt, RGBColor
@@ -218,6 +221,8 @@ def html_to_docx(html):
                 self.fmt.append({})
             elif tag == "br":
                 self.cur().add_run().add_break()
+            elif tag == "hr" and "pagebreak" in (dict(attrs).get("class") or ""):
+                self.new_par().add_run().add_break(WD_BREAK.PAGE)
             elif tag == "hr":
                 p = self.new_par()
                 b = OxmlElement("w:pBdr")
@@ -501,7 +506,7 @@ def _docx_to_html_rich(data):
                     continue
                 if cur_list: out.append(f"</{cur_list}>"); cur_list = None
                 if not inner.strip():
-                    out.append("<p><br></p>" if not child.xpath(".//w:br[@w:type='page']") else "<hr>")
+                    out.append("<p><br></p>" if not child.xpath(".//w:br[@w:type='page']") else '<hr class="pagebreak">')
                     continue
                 m = re.match(r"(?:heading|titre)\s*(\d)", name.lower())
                 if name.lower() == "title": h = "h1"
