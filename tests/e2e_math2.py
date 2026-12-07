@@ -27,6 +27,17 @@ with sync_playwright() as p:
     print('recent', pg.evaluate("localStorage.getItem('pdm.mathRecent')"))
     pg.keyboard.press('Alt+1'); pg.wait_for_timeout(300)
     v = pg.evaluate("document.querySelector('#mathEd math-field').value"); print(repr(v)); assert v.strip() == 'x'
+    # Mes gabarits : ☆ garde la formule, Alt+1 la réinsère, clic droit la retire
+    pg.keyboard.press('Control+Shift+S'); pg.wait_for_timeout(200)
+    assert pg.evaluate("document.querySelector('#mathEd .me-star').textContent") == '★'
+    pg.keyboard.press('Control+Alt+8'); pg.wait_for_timeout(300)
+    assert pg.evaluate("[...document.querySelectorAll('#mathEd .me-chip')].map(c => c.title)") == ['x']
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    pg.mouse.move(300, 650); pg.keyboard.press('m'); pg.wait_for_selector('#mathEd math-field'); pg.wait_for_timeout(900)
+    pg.keyboard.press('Control+Alt+8'); pg.wait_for_timeout(200); pg.keyboard.press('Alt+1'); pg.wait_for_timeout(300)
+    assert pg.evaluate("document.querySelector('#mathEd math-field').value").strip() == 'x'
+    pg.locator('#mathEd .me-chip').first.click(button='right'); pg.wait_for_timeout(200)
+    assert pg.locator('#mathEd .me-chip').count() == 0 and pg.locator('#mathEd .me-none').count() == 1
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     # un « Maj+Entrée » sur une formule vide ne laisse pas de formule vide derrière
     pg.keyboard.press('m'); pg.wait_for_selector('#mathEd math-field'); pg.keyboard.press('Shift+Enter'); pg.wait_for_timeout(300); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)

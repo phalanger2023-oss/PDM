@@ -174,6 +174,18 @@
     try { localStorage.setItem(RECENT_KEY, JSON.stringify([latex, ...recents().filter((x) => x !== latex)].slice(0, 14))); } catch (e) {}
   }
 
+  // ---------- mes gabarits : formules gardées par l'utilisateur (clic droit sur un gabarit pour le retirer) ----------
+  const MINE_KEY = "pdm.mathMine";
+  const mine = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY) || "[]").filter((s) => typeof s === "string").slice(0, 60); } catch (e) { return []; } };
+  const saveMine = (a) => { try { localStorage.setItem(MINE_KEY, JSON.stringify(a.slice(0, 60))); } catch (e) {} };
+  function keepCurrent() {
+    if (!cur) return;
+    const l = unwrapLines(currentLatex()).trim(); if (!l || l.length > 400) return;
+    const a = mine(), had = a.includes(l); saveMine(had ? a.filter((x) => x !== l) : [l, ...a]);
+    syncStar(); if (ed.palCat === "Mes gabarits") showCat("Mes gabarits");
+  }
+  function syncStar() { if (!cur || !ed.star) return; const on = mine().includes(unwrapLines(currentLatex()).trim()); ed.star.textContent = on ? "★" : "☆"; ed.star.classList.toggle("on", on); }
+
   // ---------- éditeur ----------
   let ed = null;       // éléments de l'éditeur
   let cur = null;      // { tb, mode, mf }
@@ -190,6 +202,7 @@
           <button type="button" class="me-tab" data-mode="code" role="tab" title="Code LaTeX avec aperçu en direct (Ctrl+E)">Code</button>
         </div>
         <span class="me-hint">Ctrl+Entrée / Échap : terminer · Maj+Entrée : formule suivante · Alt+1…9 : gabarit · Ctrl+E : Visuel ⇄ Code</span>
+        <button type="button" class="me-star" title="Garder cette formule dans « Mes gabarits » (Ctrl+Maj+S)" aria-label="Garder la formule">☆</button>
         <button type="button" class="me-kb" title="Clavier virtuel de symboles" aria-label="Clavier virtuel">⌨</button>
         <button type="button" class="me-close" title="Terminer (Échap)" aria-label="Terminer">✓</button>
       </div>
@@ -204,17 +217,20 @@
       </div>`;
     document.body.appendChild(root);
     const q = (s) => root.querySelector(s);
-    ed = { root, visual: q(".me-visual"), code: q(".me-code"), preview: q(".me-preview"), cats: q(".me-cats"), chips: q(".me-chips"), tabs: root.querySelectorAll(".me-tab") };
+    ed = { star: q(".me-star"), root, visual: q(".me-visual"), code: q(".me-code"), preview: q(".me-preview"), cats: q(".me-cats"), chips: q(".me-chips"), tabs: root.querySelectorAll(".me-tab") };
     ed.tabs.forEach((b) => b.addEventListener("click", () => switchMode(b.dataset.mode)));
     q(".me-close").addEventListener("click", closeEditor);
+    ed.star.addEventListener("mousedown", (e) => e.preventDefault());
+    ed.star.addEventListener("click", keepCurrent);
     q(".me-kb").addEventListener("click", () => { if (cur?.mf && window.mathVirtualKeyboard) { cur.mf.focus(); window.mathVirtualKeyboard.show(); } });
     ed.code.addEventListener("input", () => { if (cur) change(ed.code.value); });
     root.addEventListener("keydown", (e) => {
       const k = e.key.toLowerCase();
       if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); e.stopPropagation(); closeEditor(); }
       else if ((e.ctrlKey || e.metaKey) && k === "e") { e.preventDefault(); e.stopPropagation(); switchMode(cur?.mode === "visual" ? "code" : "visual"); }
-      else if ((e.ctrlKey || e.metaKey) && e.altKey && /^[1-7]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const names = [...Object.keys(PALETTE), "Récentes"]; if (names[+e.key - 1]) showCat(names[+e.key - 1]); }
+      else if ((e.ctrlKey || e.metaKey) && e.altKey && /^[1-8]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const names = [...Object.keys(PALETTE), "Récentes", "Mes gabarits"]; if (names[+e.key - 1]) showCat(names[+e.key - 1]); }
       else if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); ed.chips.querySelector(`.me-chip[data-n="${e.key}"]`)?.click(); }
+      else if ((e.ctrlKey || e.metaKey) && e.shiftKey && k === "s") { e.preventDefault(); e.stopPropagation(); keepCurrent(); }
       else if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); closeEditor(true); }
       else e.stopPropagation(); // les raccourcis de l'appli (S, M, P…) ne doivent pas se déclencher pendant la saisie
     });
@@ -227,6 +243,9 @@
     const rb = document.createElement("button");
     rb.type = "button"; rb.className = "me-cat"; rb.textContent = "Récentes"; rb.title = "Vos dernières formules (Ctrl+Alt+7)";
     rb.addEventListener("click", () => showCat("Récentes")); ed.cats.appendChild(rb);
+    const mb = document.createElement("button");
+    mb.type = "button"; mb.className = "me-cat"; mb.textContent = "Mes gabarits"; mb.title = "Vos formules gardées avec ☆ (Ctrl+Alt+8)";
+    mb.addEventListener("click", () => showCat("Mes gabarits")); ed.cats.appendChild(mb);
     document.addEventListener("mousedown", (e) => { // clic ailleurs dans le document : on termine (la formule reste)
       if (cur && !root.hidden && !root.contains(e.target) && !e.target.closest("#mathBtn") && !e.target.closest("math-field") && !document.querySelector("body > .ML__keyboard, .MLK__backdrop")?.contains(e.target)) closeEditor();
     }, true);
@@ -236,7 +255,9 @@
   function showCat(name) {
     ed.cats.querySelectorAll(".me-cat").forEach((b) => b.classList.toggle("on", b.textContent === name));
     ed.chips.textContent = "";
-    const items = name === "Récentes" ? recents().map((l) => [l.length > 18 ? l.slice(0, 17) + "…" : l, l]) : PALETTE[name];
+    const short = (l) => (l.length > 18 ? l.slice(0, 17) + "…" : l);
+    const items = name === "Récentes" ? recents().map((l) => [short(l), l]) : name === "Mes gabarits" ? mine().map((l) => [short(l), l]) : PALETTE[name];
+    if (name === "Mes gabarits" && !items.length) { const p = document.createElement("span"); p.className = "me-none"; p.textContent = "Cliquez sur ☆ pendant que vous écrivez une formule pour la garder ici."; ed.chips.appendChild(p); }
     let n = 0;
     for (const [label, latex] of items) {
       const b = document.createElement("button");
@@ -244,6 +265,7 @@
       if (++n <= 9) b.dataset.n = n;
       b.addEventListener("mousedown", (e) => e.preventDefault()); // garde le focus dans le champ
       b.addEventListener("click", () => insertTemplate(latex));
+      if (name === "Mes gabarits") b.addEventListener("contextmenu", (e) => { e.preventDefault(); saveMine(mine().filter((x) => x !== latex)); showCat(name); syncStar(); });
       ed.chips.appendChild(b);
     }
     ed.palCat = name;
@@ -305,6 +327,7 @@
     const box = boxEls.get(tb);
     if (box) { const e = box.querySelector(".ed"); e.innerHTML = parasToHtml(tb.paras); box._base = JSON.stringify(readParas(e)); }
     if (!tb.detached) markDirty();
+    syncStar();
     clearTimeout(renderTimer);
     renderTimer = setTimeout(() => { paintBox(tb); }, 120);
     preview(latex);
@@ -322,7 +345,7 @@
     if (!tb.detached) select(tb);
     cur = { tb, mode: null, mf: null, isNew: !!isNew, before: latexOf(tb) };
     ed.root.hidden = false; document.body.classList.add("math-editing");
-    showCat(ed.palCat || "Base");
+    showCat(ed.palCat || "Base"); syncStar();
     const latex = latexOf(tb);
     ed.code.value = latex;
     await switchMode(/\\ce\s*\{/.test(latex) ? "code" : (prefs.mathMode === "code" ? "code" : "visual"));

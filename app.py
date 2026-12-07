@@ -1143,6 +1143,21 @@ def meta_get(name):
     return jsonify(pins=[int(x) for x in m.get("pins", []) if isinstance(x, int)][:500], firstPage=int(m.get("firstPage", 1)) if isinstance(m.get("firstPage", 1), int) else 1, tools=_clean_tools(m.get("tools")), sheets=_sheets_of(m))
 
 
+@app.get("/api/docs/<name>/toc")
+def toc_get(name):
+    """Sommaire (signets) du PDF : [{level, title, page}], vide si le PDF n'en a pas."""
+    f = doc_file(name)
+    if not f.exists():
+        return jsonify(error="Document introuvable"), 404
+    try:
+        with pymupdf.open(str(f)) as d:
+            n = d.page_count
+            toc = [{"level": int(l), "title": str(t).strip()[:200], "page": int(p)} for l, t, p in d.get_toc(simple=True) if isinstance(p, int) and 1 <= p <= n and str(t).strip()]
+    except Exception:
+        toc = []
+    return jsonify(toc=toc[:2000])
+
+
 @app.put("/api/docs/<name>/meta")
 def meta_put(name):
     if not doc_file(name).exists():

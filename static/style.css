@@ -1212,3 +1212,38 @@ body.show-labels .topbar .seg > span[data-label] { flex-direction: column; heigh
 
 #mathEd .me-chip[data-n] { position: relative; }
 #mathEd .me-chip[data-n]::before { content: attr(data-n); position: absolute; top: 1px; left: 3px; font-size: 8.5px; line-height: 1; color: var(--muted); opacity: .8; }
+
+/* Présentation plein écran */
+body.presenting .topbar, body.presenting .thumbs, body.presenting .ctxbar, body.presenting #progress, body.presenting #layerline, body.presenting .page-handles { display: none !important; }
+body.presenting { background: #111; cursor: default; }
+body.presenting .page { margin-left: auto; margin-right: auto; box-shadow: none; }
+/* Sommaire */
+#tocPop { position: fixed; z-index: 60; top: calc(var(--topbar-h, 56px) + 8px); right: 14px; width: min(340px, calc(100vw - 28px)); max-height: min(70vh, 560px); display: flex; flex-direction: column;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: calc(var(--radius, 10px) + 4px); box-shadow: 0 18px 50px rgba(0,0,0,.22), 0 2px 8px rgba(0,0,0,.1); animation: tocin .14s ease-out; }
+@keyframes tocin { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+#tocPop .toc-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 8px; }
+#tocPop .toc-x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: 6px; }
+#tocPop .toc-x:hover { background: var(--hover); }
+#tocPop .toc-body { overflow: auto; padding: 0 6px 8px; }
+#tocPop .toc-item { display: flex; width: 100%; justify-content: space-between; gap: 12px; text-align: left; border: 0; background: none; color: inherit; cursor: pointer; padding: 6px 10px; border-radius: 8px; font: inherit; font-size: 13.5px; }
+#tocPop .toc-item:hover { background: var(--hover); }
+#tocPop .toc-item em { font-style: normal; color: var(--muted); flex: none; }
+#tocPop .toc-empty { margin: 8px 10px 12px; color: var(--muted); font-size: 13px; }
+
+#mathEd .me-star { border: 0; background: none; color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer; padding: 3px 7px; border-radius: 8px; }
+#mathEd .me-star:hover { background: var(--hover); color: var(--text); }
+#mathEd .me-star.on { color: #e8a317; }
+#mathEd .me-none { color: var(--muted); font-size: 12.5px; padding: 6px 4px; }
+
+/* ===== Finitions : pages flottantes, mouvements discrets ===== */
+.page { box-shadow: 0 1px 2px rgba(15, 15, 15, .07), 0 10px 26px -8px rgba(15, 15, 15, .18), 0 28px 56px -28px rgba(15, 15, 15, .16); }
+:root[data-theme="dark"] .page, :root[data-theme="black"] .page, body.dark .page { box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 12px 30px -8px rgba(0, 0, 0, .6), 0 30px 60px -30px rgba(0, 0, 0, .55); }
+.tool, .seg > span, .thumb, .dr-card, .doc-card, .popover button { transition: background-color .16s ease, color .16s ease, opacity .16s ease, transform .14s ease, box-shadow .2s ease; }
+.tool:active:not(:disabled) { transform: scale(.93); }
+.thumb:hover { transform: translateY(-1px); }
+.dlg-back { animation: dlgfade .16s ease-out; }
+.dlg-back > * { animation: dlgpop .2s cubic-bezier(.2, .8, .3, 1.02); }
+@keyframes dlgfade { from { opacity: 0; } }
+@keyframes dlgpop { from { opacity: 0; transform: translateY(8px) scale(.975); } }
+#mathEd:not([hidden]) { animation: dlgpop .2s cubic-bezier(.2, .8, .3, 1.02); }
+@media (prefers-reduced-motion: reduce) { .dlg-back, .dlg-back > *, #mathEd, #tocPop, .tool, .thumb { animation: none !important; transition: none !important; } }
