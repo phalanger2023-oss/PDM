@@ -55,12 +55,15 @@
     return r;
   };
 
-  // « ? » : liste des raccourcis, rangés par catégorie
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.target.closest?.("math-field, #mathEd")) return;
-    if (typeof toggleHelp === "function") { e.preventDefault(); toggleHelp(); }
-  });
+  // « ? » (Maj + virgule sur un clavier AZERTY) : liste des raccourcis, rangés par catégorie
+  const isTyping = (t) => t && (t.isContentEditable || t.tagName === "TEXTAREA" || t.tagName === "SELECT" ||
+    (t.tagName === "INPUT" && !["radio", "checkbox", "button", "range", "color", "file"].includes(t.type)) || !!t.closest?.("math-field, #mathEd"));
+  window.addEventListener("keydown", (e) => {
+    const q = e.key === "?" || (e.code === "Comma" && e.shiftKey && !e.ctrlKey && !e.altKey) || (e.code === "Slash" && e.shiftKey && !e.ctrlKey && !e.altKey);
+    if (!q || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (isTyping(e.target) || document.querySelector(".dlg-back")) return;
+    if (typeof toggleHelp === "function") { e.preventDefault(); e.stopPropagation(); toggleHelp(); }
+  }, true);
 
   tagLabels();
   window.applyPrefs();
