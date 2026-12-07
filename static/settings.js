@@ -55,11 +55,11 @@
     return r;
   };
 
-  // « ? » (Maj + virgule sur un clavier AZERTY) : liste des raccourcis, rangés par catégorie
+  // « ? » (sur un clavier AZERTY : la touche « ? , » avec ou sans Maj) : liste des raccourcis, rangés par catégorie
   const isTyping = (t) => t && (t.isContentEditable || t.tagName === "TEXTAREA" || t.tagName === "SELECT" ||
     (t.tagName === "INPUT" && !["radio", "checkbox", "button", "range", "color", "file"].includes(t.type)) || !!t.closest?.("math-field, #mathEd"));
   window.addEventListener("keydown", (e) => {
-    const q = e.key === "?" || (e.code === "Comma" && e.shiftKey && !e.ctrlKey && !e.altKey) || (e.code === "Slash" && e.shiftKey && !e.ctrlKey && !e.altKey);
+    const q = e.key === "?" || e.key === "," || e.code === "Comma" || (e.code === "Comma" && e.shiftKey && !e.ctrlKey && !e.altKey) || (e.code === "Slash" && e.shiftKey && !e.ctrlKey && !e.altKey);
     if (!q || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     if (isTyping(e.target) || document.querySelector(".dlg-back")) return;
     if (typeof toggleHelp === "function") { e.preventDefault(); e.stopPropagation(); toggleHelp(); }
