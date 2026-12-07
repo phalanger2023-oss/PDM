@@ -107,7 +107,15 @@ async function renderHome() {
   $("homeEmpty").hidden = docs.length > 0;
   $("library").hidden = false;
   renderResume();
+  renderRecents();
   renderGrid();
+}
+
+function renderRecents() { // les 10 derniers documents après celui de « Reprendre », tous dossiers confondus
+  const sorted = [...docs].sort((a, b) => b.modified - a.modified).slice(1, 11);
+  const row = $("recentsRow");
+  row.replaceChildren(...sorted.map(buildCard));
+  $("recents").hidden = !sorted.length;
 }
 
 function renderResume() { // le document sur lequel vous avez travaillé en dernier

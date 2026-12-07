@@ -1087,7 +1087,7 @@ def meta_get(name):
         m = json.loads(meta_file(name).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         m = {}
-    return jsonify(pins=[int(x) for x in m.get("pins", []) if isinstance(x, int)][:500], firstPage=int(m.get("firstPage", 1)) if isinstance(m.get("firstPage", 1), int) else 1, tools=_clean_tools(m.get("tools")))
+    return jsonify(pins=[int(x) for x in m.get("pins", []) if isinstance(x, int)][:500], firstPage=int(m.get("firstPage", 1)) if isinstance(m.get("firstPage", 1), int) else 1, tools=_clean_tools(m.get("tools")), sheets=_sheets_of(m))
 
 
 @app.put("/api/docs/<name>/meta")
@@ -1100,7 +1100,7 @@ def meta_put(name):
     fp = fp if isinstance(fp, int) and -9999 <= fp <= 99999 else 1
     meta_file(name).parent.mkdir(parents=True, exist_ok=True)
     tools = _clean_tools(d.get("tools"))
-    write_json_atomic(meta_file(name), {"pins": pins, "firstPage": fp, "tools": tools})
+    write_json_atomic(meta_file(name), {"pins": pins, "firstPage": fp, "tools": tools, "sheets": _sheets_of(_read_meta(name))})  # les feuilles ne se modifient que par les opérations de pages
     return jsonify(ok=True, pins=pins, firstPage=fp, tools=tools)
 
 
@@ -1242,6 +1242,48 @@ def _rotate_draft_item(it, key, deg, size):
     return it
 
 
+SHEET_BGS = ("blank", "lines", "grid")
+
+
+def _read_meta(name):
+    try:
+        m = json.loads(meta_file(name).read_text(encoding="utf-8"))
+        return m if isinstance(m, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _sheets_of(m):
+    """Feuilles de développement d'un document : [{n: page de la feuille, parent: page du cours, bg: fond}] (géré par le serveur)."""
+    out = []
+    for s in (m or {}).get("sheets") or []:
+        if isinstance(s, dict) and isinstance(s.get("n"), int) and isinstance(s.get("parent"), int) and s.get("bg") in SHEET_BGS:
+            out.append({"n": s["n"], "parent": s["parent"], "bg": s["bg"]})
+    return out[:2000]
+
+
+def _draw_sheet_bg(page, bg):
+    """Dessine le fond d'une feuille dans le PDF lui-même (lignes ou carreaux discrets) : il sort donc aussi à l'impression."""
+    if bg not in ("lines", "grid"):
+        return
+    r, sh, col = page.rect, page.new_shape(), (0.76, 0.80, 0.88)
+    if bg == "grid":
+        step = 14.17  # 5 mm
+        x = r.x0 + step
+        while x < r.x1 - 4:
+            sh.draw_line((x, r.y0), (x, r.y1)); x += step
+        y = r.y0 + step
+        while y < r.y1 - 4:
+            sh.draw_line((r.x0, y), (r.x1, y)); y += step
+        sh.finish(color=col, width=0.35)
+    else:
+        y = r.y0 + 64
+        while y < r.y1 - 28:
+            sh.draw_line((r.x0 + 34, y), (r.x1 - 34, y)); y += 24
+        sh.finish(color=col, width=0.6)
+    sh.commit()
+
+
 @app.post("/api/docs/<name>/pages")
 def page_ops(name):
     """Tourner, dupliquer ou supprimer des pages du document. Le PDF d'origine est d'abord copié dans les brouillons (annulable à la main),
@@ -1251,7 +1293,7 @@ def page_ops(name):
         return jsonify(error="Document introuvable"), 404
     d = request.get_json(silent=True) or {}
     op = d.get("action")
-    if op not in ("rotate", "duplicate", "delete", "reorder", "blank"):
+    if op not in ("rotate", "duplicate", "delete", "reorder", "blank", "sheet_bg"):
         return jsonify(error="Action inconnue"), 400
     deg = int(d.get("deg") or 90) % 360
     if op == "rotate" and deg not in (90, 180, 270):
@@ -1269,14 +1311,26 @@ def page_ops(name):
             doc.close(); return jsonify(error="Ordre invalide"), 400
         if order == list(range(1, total + 1)):
             doc.close(); return jsonify(ok=True, pages=total)
-    elif op == "blank":  # pages blanches insérées après la page « after » (0 = au tout début)
+    sheet_parent, sheet_bg = None, None
+    if op == "blank":  # pages blanches insérées après la page « after » (0 = au tout début)
         try:
             after, count = int(d.get("after", 0)), int(d.get("count") or 1)
+            if d.get("parent") is not None:
+                sheet_parent = int(d.get("parent"))
         except (TypeError, ValueError):
             doc.close(); return jsonify(error="Position invalide"), 400
         if not (0 <= after <= total) or not (1 <= count <= 50):
             doc.close(); return jsonify(error="Position invalide"), 400
-    elif not wanted:
+        if sheet_parent is not None:  # feuille de développement : liée à une page du cours, avec son fond
+            sheet_bg = d.get("bg") if d.get("bg") in SHEET_BGS else "blank"
+            count = 1
+            if not (1 <= sheet_parent <= total):
+                doc.close(); return jsonify(error="Page du cours inconnue"), 400
+    elif op == "sheet_bg":  # changer le fond d'une feuille existante
+        sheet_bg = d.get("bg")
+        if sheet_bg not in SHEET_BGS or not any(x["n"] in wanted for x in _sheets_of(_read_meta(name))):
+            doc.close(); return jsonify(error="Ce n'est pas une feuille"), 400
+    if op in ("rotate", "duplicate", "delete", "sheet_bg") and not wanted:
         doc.close(); return jsonify(error="Aucune page valide"), 400
     if op == "delete" and len(wanted) >= total:
         doc.close(); return jsonify(error="Impossible de supprimer toutes les pages"), 400
@@ -1306,10 +1360,21 @@ def page_ops(name):
         doc.select([n - 1 for n in order])
         mapping = {old: new + 1 for new, old in enumerate(order)}
     elif op == "blank":
-        ref = doc[max(after, 1) - 1].rect  # même format que la page voisine (taille vue à l'écran)
+        ref = doc[max(sheet_parent or after, 1) - 1].rect  # même format que la page voisine (ou que la page du cours), vu à l'écran
         for _ in range(count):
-            doc.new_page(pno=after, width=ref.width, height=ref.height)
+            npg = doc.new_page(pno=after, width=ref.width, height=ref.height)
+            if sheet_bg:
+                _draw_sheet_bg(npg, sheet_bg)
         mapping = {i: (i if i <= after else i + count) for i in range(1, total + 1)}
+    elif op == "sheet_bg":  # on repart d'une page vierge de même format et même rotation, avec le nouveau fond
+        for n in wanted:
+            old = doc[n - 1]; rect, rot = old.rect, old.rotation
+            doc.delete_page(n - 1)
+            npg = doc.new_page(pno=n - 1, width=rect.width, height=rect.height)
+            if rot:
+                npg.set_rotation(rot)
+            _draw_sheet_bg(npg, sheet_bg)
+        mapping = {i: i for i in range(1, total + 1)}
     else:  # duplicate : chaque page choisie est suivie de sa copie
         for n in reversed(wanted):
             doc.fullcopy_page(n - 1, n)
@@ -1326,16 +1391,32 @@ def page_ops(name):
         proj["state"] = _page_op_state(state, op, set(wanted), mapping, deg, sizes)
         proj["rev"] = int(proj.get("rev", 0)) + 1
         write_json_atomic(project_file(name), proj)
-    try:
-        m = json.loads(meta_file(name).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        m = None
-    if m and op != "rotate":
+    m = _read_meta(name)
+    if op != "rotate":
         pins = []
         for x in m.get("pins", []):
             if isinstance(x, int) and x in mapping and not (op == "delete" and x in wanted):
                 pins.append(mapping[x])
-        m["pins"] = sorted(set(pins)); write_json_atomic(meta_file(name), m)
+        m["pins"] = sorted(set(pins))
+    sheets = []
+    for sh in _sheets_of(m):  # les feuilles suivent leurs pages
+        n, par = sh["n"], sh["parent"]
+        if op == "delete" and (n in wanted or par in wanted):
+            continue  # page supprimée (ou cours supprimé : la feuille redevient une page ordinaire)
+        if n not in mapping or par not in mapping:
+            continue
+        entry = {"n": mapping[n], "parent": mapping[par], "bg": sh["bg"]}
+        if op == "sheet_bg" and n in wanted:
+            entry["bg"] = sheet_bg
+        sheets.append(entry)
+        if op == "duplicate" and n in wanted:
+            sheets.append({**entry, "n": mapping[n] + 1})
+    if op == "blank" and sheet_parent is not None:
+        sheets.append({"n": after + 1, "parent": mapping[sheet_parent], "bg": sheet_bg})
+    if sheets or m.get("sheets") or m:
+        m["sheets"] = sorted(sheets, key=lambda e: e["n"])
+        meta_file(name).parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(meta_file(name), m)
     return jsonify(ok=True, pages=new_total)
 
 @app.post("/api/docs/<name>/download")

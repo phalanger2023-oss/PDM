@@ -73,6 +73,9 @@
       <symbol id="i-rot-left" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.3 5.7"/><path d="M4 4v7h7"/></symbol>
       <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/></symbol>
       <symbol id="i-reverse" viewBox="0 0 24 24"><path d="M8 20V5M5 8l3-3 3 3"/><path d="M16 4v15M13 16l3 3 3-3"/></symbol>
+      <symbol id="i-sheet" viewBox="0 0 24 24"><rect x="4" y="3" width="13" height="17" rx="2"/><path d="M8 8h5M8 12h5"/><path d="M15 21l6-6-2-2-6 6z"/></symbol>
+      <symbol id="i-columns" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></symbol>
+      <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/></symbol>
     </defs>
   </svg>
@@ -183,6 +186,7 @@
             <dt>Ctrl + Alt + P</dt><dd>Pense-bête des sources : les 4 modèles, des exemples et les astuces du cours (rappuyer pour le fermer / le rouvrir)</dd>
             <dt>Ctrl + Alt + C / X</dt><dd>Correcteur orthographique : activé dans toutes les zones / désactivé partout (par défaut : seulement la zone choisie)</dd>
             <dt>Ctrl + F</dt><dd>Rechercher (Entrée : suivant, Maj+Entrée : précédent)</dd>
+            <dt>S · Maj + S</dt><dd>Feuille de développement : créer celle de la page affichée, ou revenir au cours ; Maj+S bascule entre la feuille seule et le côte à côte</dd>
             <dt>P</dt><dd>Miniatures des pages</dd>
             <dt>W</dt><dd>Ajuster à la largeur</dd>
             <dt>Ctrl + B / I / U</dt><dd>Gras, italique, souligné dans une zone de texte</dd>
@@ -422,6 +426,12 @@
         </button>
       </section>
 
+      <!-- Récents : les derniers documents ouverts ou modifiés, pour les retrouver vite -->
+      <section class="recents" id="recents" hidden aria-labelledby="recentsTitle">
+        <h2 class="section-title" id="recentsTitle">Récents</h2>
+        <div class="recents-row" id="recentsRow"></div>
+      </section>
+
       <!-- Tous les documents -->
       <section class="library" id="library" hidden aria-labelledby="libTitle">
         <div class="lib-head">
@@ -480,6 +490,7 @@
   <script src="/static/sources.js"></script>
   <script src="/static/ampl.js" defer></script>
   <script src="/static/nav.js"></script>
+  <script src="/static/sheets.js"></script>
   <script src="/static/home.js"></script>
   <script src="/static/text.js"></script>
   <script src="/static/releases.js"></script>

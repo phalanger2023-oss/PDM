@@ -1076,3 +1076,39 @@ input[type=color] { padding: 3px; }
 .resume-card { border-radius: 20px; box-shadow: var(--shadow); }
 .home-inner { max-width: 1080px; }
 @media (max-width: 700px) { .toolbar { padding: 8px 10px 2px; } .layerline { padding: 0 10px 4px; } }
+
+/* Récents : une rangée défilante de cartes */
+.recents { margin: 0 0 38px; }
+.recents[hidden] { display: none; }
+.recents .section-title { margin-bottom: 12px; }
+.recents-row { display: flex; gap: 22px; overflow-x: auto; padding: 4px 4px 16px; margin: 0 -4px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.recents-row .card { flex: 0 0 158px; scroll-snap-align: start; }
+.recents-row .cardmenu { left: 0; right: auto; }
+
+/* ---------- Feuilles de développement ---------- */
+.thumbtools .tbtn { width: 24px; height: 26px; }
+.thumbtools { gap: 0; }
+.thumbw.sheet { width: calc(100% - 10px); margin-left: 10px; }
+.thumbw.sheet .thumb { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+.thumbw.sheet .thumb span { color: var(--accent); font-weight: 600; }
+.thumbw.in-view .thumb { background: var(--tint); }
+body.sheet-mode #viewer { display: grid; justify-content: center; align-items: start; gap: 22px; overflow-x: clip; }
+body.sheet-mode #viewer > .page { margin-left: 0; margin-right: 0; }
+body.sheet-mode .page.sh-hide { display: none; }
+body.sheet-side .page.sh-parent { grid-column: 1; grid-row: 1 / span 60; }
+body.sheet-mode .page.sh-sheet { grid-column: 2; }
+body.sheet-side #viewer { grid-template-columns: auto auto; }
+/* vue feuille seule : la feuille est au centre, le cours est estompé et dépasse à gauche */
+body.sheet-focus #viewer { position: relative; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+body.sheet-focus .page.sh-parent { position: absolute; grid-column: 1; grid-row: 1; top: 28px; right: 6px; opacity: .55; filter: grayscale(.7) brightness(.93); pointer-events: none; user-select: none; transition: opacity .25s ease; }
+body.sheet-mode .page.sh-sheet { box-shadow: 0 1px 2px rgba(15, 15, 15, .08), 0 14px 40px -6px rgba(15, 15, 15, .22); }
+@media (max-width: 899px) { body.sheet-mode #viewer { display: flex; } body.sheet-mode .page.sh-parent { display: none; } }
+
+.sheetbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 8px; padding: 6px 8px; max-width: calc(100vw - 20px); flex-wrap: wrap; justify-content: center; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-lg); font-size: 13px; }
+.sheetbar[hidden] { display: none; }
+.sbtn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.sbtn:hover { background: var(--hover); }
+.sbtn.on { background: var(--tint); color: var(--accent); }
+.sbtn .ic { width: 16px; height: 16px; }
+.sheetlabel { color: var(--muted); padding: 0 4px; white-space: nowrap; }
+.sheetbgs .seg-btn { height: 28px; font-size: 13px; padding: 0 10px; }

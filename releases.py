@@ -15,6 +15,8 @@ RELEASES = [
             "Pages blanches : un « + » apparaît au survol entre deux miniatures pour en insérer une à cet endroit ; le bouton du panneau en ajoute une après la page affichée ; clic droit → Page blanche avant / après. Elle prend le format de la page voisine.",
             "Impression : des pages choisies (clic droit ou barre d'actions) ou de tout le document (menu « Plus » du panneau), avec vos annotations.",
             "Nouvelle esthétique plus sobre et aérée : barre du haut fine, groupes d'outils en pilule douce, boutons et champs arrondis, menus plus légers, miniatures et fenêtres harmonisées. Vos couleurs et votre arrondi personnalisés restent prioritaires.",
+            "Feuilles de développement : touche S (ou clic droit sur une page → Ajouter une feuille) crée une feuille parallèle liée à la page affichée, blanche, à lignes ou à carreaux (choix dans la barre du bas). Plusieurs feuilles par page, empilées l'une sous l'autre. Deux affichages : feuille seule au centre avec le cours estompé à gauche, ou cours et feuille côte à côte (Maj+S pour basculer). Un clic sur une miniature du cours ramène aux pages de base. Au téléchargement et à l'impression, chaque feuille suit sa page, l'une après l'autre.",
+            "Accueil : une section « Récents » sous « Reprendre où vous en étiez » pour retrouver vite les derniers documents ouverts.",
         ],
         "ameliorations": [
             "Le numéro de la première page, les épingles et « tout télécharger à l'envers » restent disponibles, regroupés dans le menu « Plus » du panneau des pages.",

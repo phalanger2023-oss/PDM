@@ -8,7 +8,7 @@ new ResizeObserver(setTopbarH).observe(topbar);
 setTopbarH();
 
 // ---------- Réglages du document : pages épinglées et numéro de la première page (affichage seulement) ----------
-let docMeta = { pins: [], firstPage: 1 };
+let docMeta = { pins: [], firstPage: 1, sheets: [] };
 const pageLabel = (n) => n + docMeta.firstPage - 1;       // numéro affiché pour la page n du PDF
 const pageFromLabel = (l) => l - docMeta.firstPage + 1;   // numéro dans le PDF pour un numéro affiché
 let metaTimer;
@@ -21,10 +21,10 @@ function saveMeta() {
 }
 async function loadMeta() {
   _toolsReady = false;
-  docMeta = { pins: [], firstPage: 1 };
+  docMeta = { pins: [], firstPage: 1, sheets: [] };
   try {
     const r = await fetch(`/api/docs/${enc(docName)}/meta`);
-    if (r.ok) { const d = await r.json(); docMeta = { pins: d.pins || [], firstPage: d.firstPage ?? 1, tools: d.tools || null }; }
+    if (r.ok) { const d = await r.json(); docMeta = { pins: d.pins || [], firstPage: d.firstPage ?? 1, tools: d.tools || null, sheets: d.sheets || [] }; }
   } catch (e) {}
 }
 
@@ -45,7 +45,7 @@ function pageAtViewport() { // la page qui occupe le milieu de la zone visible
 
 function updatePager() {
   if (!pages.length) return;
-  curPage = pageAtViewport();
+  curPage = typeof sheetView !== "undefined" && sheetView ? (sheetsOf(sheetView.parent)[0] || sheetView.parent) : pageAtViewport();
   if (document.activeElement !== $("pageNum")) $("pageNum").value = pageLabel(curPage);
   markThumb();
   if (!restoring) rememberPage();
@@ -58,6 +58,7 @@ function goToPage(n, isLabel = false) {
   n = Math.round(Number(n) || 1);
   if (isLabel) n = pageFromLabel(n);
   n = clamp(n, 1, pages.length);
+  if (typeof sheetNav === "function" && sheetNav(n)) return;
   pages[n - 1].div.scrollIntoView({ block: "start" });
   updateVisible(); // les pages d'arrivée se dessinent tout de suite
   setTimeout(updatePager, 60);
@@ -107,6 +108,7 @@ function buildThumbs() {
   tools.append(
     iconBtn("", "checks", "Sélectionner toutes les pages (ou aucune)", () => { const all = selPages.size === pdfDoc.numPages; selPages.clear(); if (!all) for (let i = 1; i <= pdfDoc.numPages; i++) selPages.add(i); paintSel(); }, "selAllBtn"),
     iconBtn("", "page-plus", "Ajouter une page blanche après la page affichée", () => addBlankAfter(selPages.size ? Math.max(...selPages) : curPage), "addBlankBtn"),
+    iconBtn("", "sheet", "Feuille de développement : créer ou afficher celle de la page (S)", () => sheetKey(false), "sheetBtn"),
     iconBtn("", "more", "Plus : imprimer, inverser, numéro de première page", (e) => { e.stopPropagation(); openThumbMore(e.currentTarget); }, "thumbMoreBtn"),
   );
   const pins = el("div", "thumbpins");
@@ -269,7 +271,7 @@ async function pageOp(action, pagesList, deg, extra = {}) {
     if (!r.ok) { notify(d.error || "Opération impossible", "err", 4000); return; }
     const keep = docName; selPages.clear();
     await openDoc(keep, null, true);
-    notify({ delete: "Pages supprimées", duplicate: "Pages dupliquées", rotate: "Pages tournées", reorder: "Pages déplacées", blank: "Page blanche ajoutée" }[action] || "Fait", "ok", 2000);
+    notify(action === "blank" && extra.parent ? "Feuille ajoutée" : action === "sheet_bg" ? "Fond changé" : { delete: "Pages supprimées", duplicate: "Pages dupliquées", rotate: "Pages tournées", reorder: "Pages déplacées", blank: "Page blanche ajoutée" }[action] || "Fait", "ok", 2000);
   } catch (e) { notify("Opération impossible", "err", 4000); }
 }
 async function copyPageImage(n) {
@@ -290,6 +292,7 @@ function openPageMenu(ev, n) {
   item("rot-right", "Tourner à droite (90°)", () => pageOp("rotate", list, 90));
   item("rot-left", "Tourner à gauche (90°)", () => pageOp("rotate", list, 270));
   sep();
+  if (typeof addSheetMenuItems === "function") addSheetMenuItems(list, n, item, sep);
   item("page-plus", "Page blanche avant", () => addBlankAfter(Math.min(...list) - 1));
   item("page-plus", "Page blanche après", () => addBlankAfter(Math.max(...list)));
   if (pdfDoc.numPages > list.length) {
@@ -353,6 +356,7 @@ function refreshThumbLabels() { // numéros affichés, épingles, bouton « prem
   const pg = $("pageNum");
   if (pg) { pg.min = pageLabel(1); pg.max = pageLabel(pages.length); if (document.activeElement !== pg) pg.value = pageLabel(curPage); }
   const pc = $("pageCount"); if (pc) pc.textContent = pageLabel(pages.length);
+  if (typeof decorateSheetThumbs === "function") decorateSheetThumbs();
 }
 
 function togglePin(n) {
@@ -523,6 +527,7 @@ $("findBtn").addEventListener("click", () => ($("findbar").hidden ? openFind() :
 
 // ---------- Appelé par app.js quand on quitte un document (retour à l'accueil) ----------
 function onDocClosed() {
+  if (typeof onSheetsClosed === "function") onSheetsClosed();
   if (thumbObserver) { thumbObserver.disconnect(); thumbObserver = null; }
   selPages.clear(); selLast = 0;
   $("thumbs").replaceChildren();
@@ -542,10 +547,11 @@ function onPagesRendered(initial) {
   $("pager").hidden = !has;
   $("pageCount").textContent = pageLabel(pages.length);
   addFindLayers();
+  if (typeof applySheetClasses === "function") applySheetClasses();
   if (initial) {
     const meta = loadMeta();
     buildThumbs();
-    meta.then(() => { refreshThumbLabels(); updatePager(); applyDocTools(docMeta.tools); });
+    meta.then(() => { refreshThumbLabels(); updatePager(); applyDocTools(docMeta.tools); if (typeof onSheetsMeta === "function") onSheetsMeta(); });
     closeFind();
     toggleThumbs(!!prefs.thumbs && innerWidth >= 900); // le panneau reste ouvert ou fermé comme vous l'aviez laissé
     restoreLastPage();
