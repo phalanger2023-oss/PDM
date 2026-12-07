@@ -166,6 +166,42 @@
     ],
   };
 
+  // ---------- alignement des formules enchaînées (Maj+Entrée) : le premier « = » de chacune sous celui de la précédente ----------
+  const chainOf = new WeakMap(); // formule → celle qui la précède dans l'enchaînement
+  /** Distance (en points de page) entre le bord gauche d'une formule et son premier « = » de premier niveau ; null s'il n'y en a pas. */
+  function eqOffset(r, size) {
+    const sv = r.el, vb = sv && sv.viewBox && sv.viewBox.baseVal; if (!vb || !vb.width) return null;
+    for (const u of sv.querySelectorAll('path[data-c="3D"], use[data-c="3D"]')) {
+      let x = 0, ok = true, g = u.parentElement;
+      if (!g || g.parentElement?.getAttribute("data-mml-node") !== "math") continue; // seulement le « = » du niveau principal
+      for (let n = u; n && n !== sv; n = n.parentElement) {
+        const t = n.getAttribute && n.getAttribute("transform"); if (!t) continue;
+        const m = /translate\(\s*([-\d.e]+)/.exec(t); if (m) x += parseFloat(m[1]);
+        if (/scale\(/.test(t) && !/scale\(1,\s*-1\)/.test(t)) ok = false;
+      }
+      if (ok) return (x / vb.width) * r.w * size;
+    }
+    return null;
+  }
+  async function alignChained(tb) {
+    const prev = chainOf.get(tb);
+    if (!prev || prefs.mathAlign === "off" || !textboxes.includes(prev) || prev.page !== tb.page) return;
+    const a = latexOf(prev).trim(), b = latexOf(tb).trim(); if (!a || !b) return;
+    try {
+      const [ra, rb] = await Promise.all([render(a, prev.color), render(b, tb.color)]);
+      const ea = eqOffset(ra, prev.size), eb = eqOffset(rb, tb.size); if (ea == null || eb == null) return;
+      const dx = prev.x0 + ea - (tb.x0 + eb); if (Math.abs(dx) < 0.3) return;
+      const moved = [tb]; // si la nouvelle sortirait de la page à gauche, c'est toute la suite des formules déjà alignées qui se décale vers la droite
+      const need = dx < 0 ? 6 - (tb.x0 + dx) : 0;
+      if (need > 0) { for (let p = prev; p && textboxes.includes(p) && !moved.includes(p); p = chainOf.get(p)) moved.push(p); }
+      const pw = pages[tb.page - 1]?.div ? pages[tb.page - 1].div.offsetWidth / SCALE : Infinity;
+      const shift = Math.max(need, 0);
+      if (moved.some((t) => t.x1 + shift + (t === tb ? dx : 0) > pw - 4)) return;
+      for (const t of moved) { const d = (t === tb ? dx : 0) + shift; t.x0 += d; t.x1 += d; }
+      markDirty(); redraw();
+    } catch (e) {}
+  }
+
   // ---------- formules récentes (mémorisées sur cet appareil) ----------
   const RECENT_KEY = "pdm.mathRecent";
   const recents = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]").filter((s) => typeof s === "string").slice(0, 14); } catch (e) { return []; } };
@@ -361,7 +397,7 @@
     if (!cur) return;
     const { tb } = cur;
     let fin = currentLatex();
-    if (cur.mode === "visual" && cur.mf) { const u = unwrapLines(fin); if (u !== fin) { change(u); fin = u; } }
+    if (cur.mode === "visual" && cur.mf) { const u = unwrapLines(fin); change(u); fin = u; } // dernière frappe pas encore transmise au document : on la synchronise avant de conclure
     rememberRecent(fin);
     if (cur.mode && prefs.mathMode !== cur.mode) { prefs.mathMode = cur.mode; savePrefs(); applyPrefs(); } // le dernier mode utilisé devient le mode d'ouverture
     clearTimeout(renderTimer);
@@ -373,10 +409,10 @@
     const empty = !latexOf(tb).trim();
     if (empty) { textboxes = textboxes.filter((x) => x !== tb); if (selected === tb) selected = null; markDirty(); redraw(); }
     else {
-      paintBox(tb); boxEls.get(tb)?.classList.remove("editing"); redraw(); select(tb);
+      paintBox(tb); boxEls.get(tb)?.classList.remove("editing"); redraw(); select(tb); alignChained(tb);
       if (next === true) setTimeout(() => { // Maj+Entrée : nouvelle formule juste en dessous (après que la précédente a pris sa vraie hauteur), même taille et même couleur
         const h = Math.max(tb.y1 - tb.y0, tb.size * 1.6), nt = { ...tb, paras: [[]], y0: tb.y1 + 4, y1: tb.y1 + 4 + h, z: nextZ(), autow: true, math: true };
-        delete nt.svg; textboxes.push(nt); selected = nt; markDirty(); redraw(); openEditor(nt, true);
+        delete nt.svg; chainOf.set(nt, tb); textboxes.push(nt); selected = nt; markDirty(); redraw(); openEditor(nt, true);
       }, 180);
     }
   }

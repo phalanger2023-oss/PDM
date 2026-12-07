@@ -21,7 +21,7 @@ const APP_NAME = "Personal Document Modifier";
 const ACCENTS = ["#37352f", "#c2693c", "#9f6b53", "#5a8f6a", "#8f6bb5", "#c4577b", "#4f7396"];
 const HL_COLORS = ["#ffe000", "#69db7c", "#ff8fab", "#74c0fc", "#ffa94d"];
 const ZOOM_STEPS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-const DEFAULT_PREFS = { sheetBg: "blank", sheetMode: "focus", labels: 0, zoomOpen: "last", mathSize: 18, mathMode: "visual", theme: "auto", palette: "notion", accent: null, bg: null, surface: null, font: "notion", radius: null, css: "", ui: 1, hl: HL_COLORS[0], zoom: 1.5, opts: true, layout: "top" };
+const DEFAULT_PREFS = { sheetBg: "blank", sheetMode: "focus", labels: 0, zoomOpen: "last", mathSize: 18, mathMode: "visual", mathAlign: "on", theme: "auto", palette: "notion", accent: null, bg: null, surface: null, font: "notion", radius: null, css: "", ui: 1, hl: HL_COLORS[0], zoom: 1.5, opts: true, layout: "top" };
 let prefs = { ...DEFAULT_PREFS };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("prefs") || "{}")); } catch (e) {}
 const drawDefaults = { stroke: prefs.drawColor || "#e03131", width: prefs.drawWidth || 3 };
