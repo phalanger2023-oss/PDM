@@ -292,6 +292,22 @@ def write_text_annot(doc, page, rect, paras, style, ctx):
     return a
 
 
+def write_math_annot(doc, page, rect, paras, style, svg, ctx):
+    """Formule : zone FreeText dont l'apparence est le dessin vectoriel de la formule (SVG envoyé par le navigateur).
+    Le code LaTeX reste dans le texte de l'annotation et dans ses métadonnées : on peut la rééditer."""
+    sdoc = pymupdf.open("svg", svg.encode("utf-8"))
+    src = pymupdf.open("pdf", sdoc.convert_to_pdf())
+    fw, fh = src[0].rect.width, src[0].rect.height
+    pad = 2.0
+    W, H = max(rect.width, fw + 2 * pad), fh + 2 * pad
+    rect = pymupdf.Rect(rect.x0, rect.y0, rect.x0 + W, rect.y0 + H)
+    a = page.add_freetext_annot(rect, plain_text(paras), fontsize=8, fontname="helv", text_color=(0, 0, 0), border_width=0)
+    a.set_rect(rect)
+    # l'objet graphique de la formule est fabriqué dans finalize_aps : créer une page maintenant invaliderait les annotations en cours
+    ctx.setdefault("pending_math", []).append((a.xref, W, H, src, fw, fh, pad))
+    return a
+
+
 def rotate_annot(a, rot, ctx):
     """Zone tournée de « rot » degrés (sens horaire) autour de son centre : le rectangle devient la boîte englobante, la matrice de l'apparence fait le reste."""
     if not rot:
@@ -320,6 +336,30 @@ def finalize_aps(doc, ctx):
         else:
             doc.xref_set_key(n, "Matrix", "[1 0 0 1 0 0]")
         doc.update_stream(n, stream)
+    tmp_pages = []
+    for xref, W, H, src, fw, fh, pad in ctx.get("pending_math", []):
+        kind, val = doc.xref_get_key(xref, "AP/N")
+        if kind != "xref":
+            continue
+        n = int(val.split()[0])
+        tmp = doc.new_page(-1, width=fw, height=fh)          # page provisoire : sert à fabriquer l'objet graphique de la formule
+        tmp.show_pdf_page(tmp.rect, src, 0)
+        fm = [x for x in tmp.get_xobjects() if x[1].startswith("fzFrm")]
+        tmp_pages.append(tmp.number)
+        if not fm:
+            continue
+        fxref, fname = fm[0][0], fm[0][1]
+        doc.xref_set_key(n, "Resources", f"<</XObject<</{fname} {fxref} 0 R>>>>")
+        doc.xref_set_key(n, "BBox", f"[0 0 {W:.3f} {H:.3f}]")
+        rot = ctx.get("rot", {}).get(xref, 0)
+        if rot:
+            c, sn = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+            doc.xref_set_key(n, "Matrix", f"[{c:.5f} {-sn:.5f} {sn:.5f} {c:.5f} 0 0]")
+        else:
+            doc.xref_set_key(n, "Matrix", "[1 0 0 1 0 0]")
+        doc.update_stream(n, f"q 1 0 0 1 {pad:.3f} {H - pad - fh:.3f} cm /{fname} Do Q".encode())
+    for pno in sorted(tmp_pages, reverse=True):  # pages provisoires : les formules gardent leur dessin
+        doc.delete_page(pno)
 
 
 # ---------------------------------------------------------------- contenu natif : lecture

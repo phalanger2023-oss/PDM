@@ -1,7 +1,7 @@
 # ---- Étape 1 : récupère PDF.js (la bibliothèque qui affiche les PDF) pour l'héberger avec le site ----
 FROM node:22-alpine AS pdfjs
 WORKDIR /w
-RUN npm install --no-audit --no-fund pdfjs-dist@3.11.174
+RUN npm install --no-audit --no-fund pdfjs-dist@3.11.174 mathlive@0.111.4 mathjax@3.2.2
 
 # ---- Étape 2 : le site (Python) ----
 FROM python:3.12-slim
@@ -20,6 +20,10 @@ RUN pip install --no-cache-dir -r requirements.txt gunicorn==23.0.0
 COPY app.py pdfedit.py releases.py textdocs.py ./
 COPY static ./static
 COPY --from=pdfjs /w/node_modules/pdfjs-dist/build/pdf.min.js /w/node_modules/pdfjs-dist/build/pdf.worker.min.js ./static/vendor/
+# Éditeur de formules : MathLive (saisie visuelle) et MathJax (rendu vectoriel, chimie \ce{}), hébergés avec le site
+COPY --from=pdfjs /w/node_modules/mathlive/mathlive.min.mjs ./static/vendor/mathlive/
+COPY --from=pdfjs /w/node_modules/mathlive/fonts ./static/vendor/mathlive/fonts
+COPY --from=pdfjs /w/node_modules/mathjax/es5/tex-svg-full.js ./static/vendor/mathjax/
 
 # Le site tourne avec un utilisateur sans droits particuliers ; les documents vivent dans un volume
 RUN useradd --system --uid 10001 appuser \

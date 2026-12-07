@@ -1,0 +1,345 @@
+// Formules mathématiques et chimiques (touche M).
+// Une formule est une zone de texte « math » : son texte est le code LaTeX (donc déplacement, taille, plans,
+// copier-coller, annuler, numérotation des pages… marchent comme pour toute zone). Elle s'affiche en vectoriel
+// (MathJax, avec \ce{} pour la chimie) et part dans le PDF en vectoriel aussi.
+// Deux façons de la saisir, au choix à tout moment : « Visuel » (MathLive : raccourcis façon calculatrice,
+// gabarits à compléter, clavier virtuel) ou « Code » (LaTeX avec aperçu en direct). Même contenu des deux côtés.
+(function () {
+  "use strict";
+  const EX = 0.4306;                       // 1 « ex » MathJax en fraction de la taille de police
+  const cache = new Map();                 // latex|couleur → { svg, w, h } (en unités de la zone : points à taille 1)
+  let mjPromise = null, mlPromise = null;
+
+  // ---------- chargement à la demande (2 Mo + 0,8 Mo : seulement si on s'en sert) ----------
+  function loadMathJax() {
+    if (mjPromise) return mjPromise;
+    window.MathJax = {
+      loader: { load: ["[tex]/mhchem", "[tex]/ams", "[tex]/cancel", "[tex]/boldsymbol", "[tex]/physics"] },
+      tex: { packages: { "[+]": ["mhchem", "ams", "cancel", "boldsymbol", "physics"] }, formatError: (_j, err) => { throw err; } },
+      svg: { fontCache: "none" },          // chaque formule est un SVG autonome (copiable dans le PDF)
+      startup: { typeset: false },
+    };
+    mjPromise = new Promise((res, rej) => {
+      const s = document.createElement("script");
+      s.src = "/static/vendor/mathjax/tex-svg-full.js";
+      s.onload = () => window.MathJax.startup.promise.then(() => res(window.MathJax), rej);
+      s.onerror = () => { mjPromise = null; rej(new Error("MathJax indisponible")); };
+      document.head.appendChild(s);
+    });
+    return mjPromise;
+  }
+  function loadMathLive() {
+    if (mlPromise) return mlPromise;
+    mlPromise = import("/static/vendor/mathlive/mathlive.min.mjs").then((m) => {
+      const MF = m.MathfieldElement;
+      MF.fontsDirectory = "/static/vendor/mathlive/fonts";
+      MF.soundsDirectory = null; MF.plonkSound = null; MF.keypressSound = null;
+      return m;
+    }).catch((e) => { mlPromise = null; throw e; });
+    return mlPromise;
+  }
+
+  // ---------- rendu d'un code LaTeX → SVG autonome aux dimensions en points ----------
+  // Renvoie { svg, w, h } où w, h sont en points pour une taille de 1 pt (à multiplier par la taille de la zone).
+  async function render(latex, color) {
+    const key = latex + "\u0000" + color;
+    if (cache.has(key)) return cache.get(key);
+    const MJ = await loadMathJax();
+    const node = await MJ.tex2svgPromise(latex, { display: true });
+    const svg = node.querySelector("svg");
+    const wEx = parseFloat(svg.getAttribute("width")), hEx = parseFloat(svg.getAttribute("height"));
+    const out = { svg: null, w: wEx * EX, h: hEx * EX, el: svg };
+    out.svg = svg.outerHTML;
+    cache.set(key, out);
+    if (cache.size > 300) cache.delete(cache.keys().next().value);
+    return out;
+  }
+  function sizedSvg(r, size, color) { // copie prête à l'emploi : taille en points, couleur réelle
+    let s = r.svg.replace(/currentColor/g, color || "#000000");
+    const w = (r.w * size).toFixed(3), h = (r.h * size).toFixed(3);
+    s = s.replace(/<svg([^>]*?)\swidth="[^"]*"/, `<svg$1 width="${w}pt"`).replace(/(<svg[^>]*?)\sheight="[^"]*"/, `$1 height="${h}pt"`);
+    s = s.replace(/style="[^"]*"/, "");        // vertical-align… : inutile hors de la page
+    if (!/xmlns=/.test(s.slice(0, 200))) s = s.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+    return s;
+  }
+  const latexOf = (tb) => plainOf(tb.paras || []);
+  const setLatex = (tb, latex) => { tb.paras = latex.split("\n").map((l) => (l ? [{ t: l }] : [])); };
+
+  // ---------- affichage dans la page ----------
+  function paintBox(tb) {
+    const box = boxEls.get(tb);
+    if (!box || !tb.math) return;
+    let view = box.querySelector(".mathview");
+    if (!view) { view = document.createElement("div"); view.className = "mathview"; box.insertBefore(view, box.firstChild); }
+    box.classList.add("math");
+    const latex = latexOf(tb).trim();
+    if (!latex) { view.textContent = "formule vide"; view.classList.add("empty"); return; }
+    render(latex, tb.color).then((r) => {
+      if (boxEls.get(tb) !== box) return;
+      view.classList.remove("empty", "bad");
+      view.innerHTML = r.svg;
+      const sv = view.firstChild;
+      sv.removeAttribute("style");
+      sv.setAttribute("width", (r.w * tb.size * SCALE).toFixed(2) + "px");
+      sv.setAttribute("height", (r.h * tb.size * SCALE).toFixed(2) + "px");
+      sv.style.color = tb.color;
+      fitBox(tb);
+    }).catch(() => { view.classList.add("bad"); view.textContent = "Formule invalide : " + latex.slice(0, 60); fitBox(tb); });
+  }
+
+  // On se branche sur les fonctions de l'application (elles sont globales)
+  const _buildBox = window.buildBox;
+  window.buildBox = function (tb, idle) {
+    _buildBox(tb, idle);
+    if (tb.math) {
+      const box = boxEls.get(tb);
+      if (box) { box.classList.add("math"); tb.autow = true; paintBox(tb); }
+    }
+  };
+  const _styleBox = window.styleBox;
+  window.styleBox = function (tb) { _styleBox(tb); if (tb.math) paintBox(tb); };
+  const _enterEdit = window.enterEdit;
+  window.enterEdit = function (tb, cx, cy) { if (tb && tb.math) openEditor(tb); else _enterEdit(tb, cx, cy); };
+  const _payload = window.payload;
+  window.payload = function () { // les formules partent avec leur dessin vectoriel : le serveur n'a pas à les recalculer
+    const p = _payload();
+    p.textboxes = p.textboxes.map((t) => {
+      if (!t.math) return t;
+      const r = cache.get(plainOf(t.paras || []).trim() + "\u0000" + t.color);
+      return r ? { ...t, svg: sizedSvg(r, t.size, t.color) } : t;
+    });
+    return p;
+  };
+  // Avant d'envoyer au serveur, on s'assure que chaque formule est rendue (même celles jamais affichées)
+  async function ensureRendered() {
+    const todo = textboxes.filter((t) => t.math && plainOf(t.paras || []).trim());
+    await Promise.all(todo.map((t) => render(plainOf(t.paras).trim(), t.color).catch(() => null)));
+  }
+  window.mathEnsureRendered = ensureRendered;
+
+  // ---------- création ----------
+  function newFormula() {
+    if (typeof inDoc === "function" && !inDoc()) return;
+    const cur = ptrAt ? ptrAt.page : Math.min(Math.max(typeof curPage === "number" ? curPage : 1, 1), pages.length);
+    const top = ptrAt ? ptrAt.y : Math.max(0, (window.scrollY - pages[cur - 1].div.offsetTop) / SCALE) + 80;
+    const left = ptrAt ? ptrAt.x : 80;
+    const size = Math.max(defaults.size, 16);
+    const tb = { page: cur, x0: left, y0: top, x1: left + 60, y1: top + size * 1.6, paras: [[]], ...defaults, size, fill: null, border: false, rot: 0, z: nextZ(), math: true, autow: true };
+    textboxes.push(tb); selected = tb; markDirty(); redraw();
+    openEditor(tb, true);
+  }
+
+  // ---------- gabarits ----------
+  const PALETTE = {
+    "Base": [
+      ["a⁄b", "\\frac{#?}{#?}"], ["x²", "#?^{2}"], ["xⁿ", "#?^{#?}"], ["xₙ", "#?_{#?}"], ["√", "\\sqrt{#?}"], ["ⁿ√", "\\sqrt[#?]{#?}"],
+      ["( )", "\\left(#?\\right)"], ["| |", "\\left|#?\\right|"], ["±", "\\pm "], ["×", "\\times "], ["÷", "\\div "], ["·", "\\cdot "],
+      ["≤", "\\le "], ["≥", "\\ge "], ["≠", "\\ne "], ["≈", "\\approx "], ["∞", "\\infty "], ["°", "^{\\circ}"], ["%", "\\%"],
+      ["π", "\\pi "], ["α", "\\alpha "], ["β", "\\beta "], ["θ", "\\theta "], ["λ", "\\lambda "], ["Δ", "\\Delta "], ["Ω", "\\Omega "], ["µ", "\\mu "], ["φ", "\\varphi "],
+    ],
+    "Analyse": [
+      ["lim", "\\lim_{#? \\to #?} #?"], ["∑", "\\sum_{#?}^{#?} #?"], ["∏", "\\prod_{#?}^{#?} #?"], ["∫", "\\int #? \\,d#?"], ["∫ₐᵇ", "\\int_{#?}^{#?} #? \\,d#?"],
+      ["f′", "f'(#?)"], ["dy/dx", "\\frac{d#?}{d#?}"], ["∂/∂x", "\\frac{\\partial #?}{\\partial #?}"], ["sin", "\\sin\\left(#?\\right)"], ["cos", "\\cos\\left(#?\\right)"],
+      ["tan", "\\tan\\left(#?\\right)"], ["ln", "\\ln\\left(#?\\right)"], ["log", "\\log_{#?}\\left(#?\\right)"], ["eˣ", "e^{#?}"], ["→", "\\to "], ["∈", "\\in "],
+      ["ℝ", "\\mathbb{R}"], ["ℕ", "\\mathbb{N}"], ["ℤ", "\\mathbb{Z}"], ["ℚ", "\\mathbb{Q}"], ["[ a ; b ]", "\\left[#? ; #?\\right]"], ["]−∞ ; a[", "\\left]-\\infty ; #?\\right["],
+    ],
+    "Algèbre": [
+      ["Système", "\\begin{cases} #? \\\\ #? \\end{cases}"], ["Matrice 2×2", "\\begin{pmatrix} #? & #? \\\\ #? & #? \\end{pmatrix}"], ["Matrice 3×3", "\\begin{pmatrix} #? & #? & #? \\\\ #? & #? & #? \\\\ #? & #? & #? \\end{pmatrix}"],
+      ["Déterminant", "\\begin{vmatrix} #? & #? \\\\ #? & #? \\end{vmatrix}"], ["Aligné", "\\begin{aligned} #? &= #? \\\\ &= #? \\end{aligned}"], ["Vecteur", "\\vec{#?}"], ["Vecteur col.", "\\begin{pmatrix} #? \\\\ #? \\end{pmatrix}"],
+      ["Binôme", "\\binom{#?}{#?}"], ["Δ = b²−4ac", "\\Delta = b^{2} - 4ac"], ["Racines", "x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}"], ["⇒", "\\Rightarrow "], ["⇔", "\\Leftrightarrow "],
+      ["∀", "\\forall "], ["∃", "\\exists "], ["∪", "\\cup "], ["∩", "\\cap "], ["⊂", "\\subset "], ["∅", "\\emptyset "], ["barré", "\\cancel{#?}"], ["⏞", "\\overbrace{#?}^{#?}"],
+    ],
+    "Géométrie": [
+      ["AB⃗", "\\overrightarrow{#?}"], ["Segment", "\\overline{#?}"], ["Angle", "\\widehat{#?}"], ["∠", "\\angle "], ["∥", "\\parallel "], ["⊥", "\\perp "], ["△", "\\triangle "],
+      ["Pythagore", "#?^{2} + #?^{2} = #?^{2}"], ["sin α", "\\sin \\alpha = \\frac{\\text{opposé}}{\\text{hypoténuse}}"], ["Thalès", "\\frac{#?}{#?} = \\frac{#?}{#?}"],
+      ["Aire cercle", "\\mathcal{A} = \\pi r^{2}"], ["Périmètre", "P = 2\\pi r"], ["Produit scal.", "\\vec{u} \\cdot \\vec{v}"], ["Norme", "\\left\\lVert \\vec{#?} \\right\\rVert"],
+    ],
+    "Physique": [
+      ["F = ma", "F = m \\cdot a"], ["v = d/t", "v = \\frac{d}{t}"], ["E = mc²", "E = mc^{2}"], ["U = RI", "U = R \\cdot I"], ["Ec", "E_c = \\frac{1}{2} m v^{2}"], ["Ep", "E_p = m g h"],
+      ["Unité", "\\,\\mathrm{#?}"], ["m/s", "\\,\\mathrm{m \\cdot s^{-1}}"], ["m/s²", "\\,\\mathrm{m \\cdot s^{-2}}"], ["N", "\\,\\mathrm{N}"], ["J", "\\,\\mathrm{J}"], ["W", "\\,\\mathrm{W}"], ["Ω", "\\,\\Omega"], ["Hz", "\\,\\mathrm{Hz}"],
+      ["Vecteur F", "\\vec{F}"], ["Σ F⃗", "\\sum \\vec{F} = m \\vec{a}"], ["Δ", "\\Delta #?"], ["×10ⁿ", "\\times 10^{#?}"],
+    ],
+    "Chimie": [
+      ["H₂O", "\\ce{H2O}"], ["CO₂", "\\ce{CO2}"], ["Réaction →", "\\ce{#? -> #?}"], ["Équilibre ⇌", "\\ce{#? <=> #?}"], ["Bilan", "\\ce{2H2 + O2 -> 2H2O}"],
+      ["Ion +", "\\ce{Na+}"], ["Ion 2−", "\\ce{SO4^2-}"], ["Combustion", "\\ce{CH4 + 2O2 -> CO2 + 2H2O}"], ["Précipité ↓", "\\ce{#? v}"], ["Gaz ↑", "\\ce{#? ^}"],
+      ["Concentration", "[\\ce{#?}]"], ["mol/L", "\\,\\mathrm{mol \\cdot L^{-1}}"], ["n = m/M", "n = \\frac{m}{M}"], ["c = n/V", "c = \\frac{n}{V}"], ["pH", "\\mathrm{pH} = -\\log\\left[\\ce{H3O+}\\right]"], ["Cu²⁺", "\\ce{Cu^2+}"],
+    ],
+  };
+
+  // ---------- éditeur ----------
+  let ed = null;       // éléments de l'éditeur
+  let cur = null;      // { tb, mode, mf }
+  let renderTimer = 0;
+
+  function buildEditor() {
+    if (ed) return ed;
+    const root = document.createElement("div");
+    root.id = "mathEd"; root.hidden = true; root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Éditeur de formule");
+    root.innerHTML = `
+      <div class="me-head">
+        <div class="me-tabs" role="tablist">
+          <button type="button" class="me-tab" data-mode="visual" role="tab" title="Saisie visuelle : raccourcis façon calculatrice, champs à compléter (Ctrl+E)">Visuel</button>
+          <button type="button" class="me-tab" data-mode="code" role="tab" title="Code LaTeX avec aperçu en direct (Ctrl+E)">Code</button>
+        </div>
+        <span class="me-hint">Ctrl+Entrée ou Échap : terminer · Ctrl+E : Visuel ⇄ Code · Tab : champ suivant</span>
+        <button type="button" class="me-kb" title="Clavier virtuel de symboles" aria-label="Clavier virtuel">⌨</button>
+        <button type="button" class="me-close" title="Terminer (Échap)" aria-label="Terminer">✓</button>
+      </div>
+      <div class="me-body">
+        <div class="me-visual"></div>
+        <textarea class="me-code" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Code LaTeX, ex. \\frac{a}{b}  —  chimie : \\ce{H2O}"></textarea>
+        <div class="me-preview" aria-live="polite"></div>
+      </div>
+      <div class="me-pal">
+        <div class="me-cats"></div>
+        <div class="me-chips"></div>
+      </div>`;
+    document.body.appendChild(root);
+    const q = (s) => root.querySelector(s);
+    ed = { root, visual: q(".me-visual"), code: q(".me-code"), preview: q(".me-preview"), cats: q(".me-cats"), chips: q(".me-chips"), tabs: root.querySelectorAll(".me-tab") };
+    ed.tabs.forEach((b) => b.addEventListener("click", () => switchMode(b.dataset.mode)));
+    q(".me-close").addEventListener("click", closeEditor);
+    q(".me-kb").addEventListener("click", () => { if (cur?.mf && window.mathVirtualKeyboard) { cur.mf.focus(); window.mathVirtualKeyboard.show(); } });
+    ed.code.addEventListener("input", () => { if (cur) change(ed.code.value); });
+    root.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); e.stopPropagation(); closeEditor(); }
+      else if ((e.ctrlKey || e.metaKey) && k === "e") { e.preventDefault(); e.stopPropagation(); switchMode(cur?.mode === "visual" ? "code" : "visual"); }
+      else if ((e.ctrlKey || e.metaKey) && e.altKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const names = Object.keys(PALETTE); showCat(names[+e.key - 1]); }
+      else e.stopPropagation(); // les raccourcis de l'appli (S, M, P…) ne doivent pas se déclencher pendant la saisie
+    });
+    Object.keys(PALETTE).forEach((name, i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "me-cat"; b.textContent = name; b.title = `${name} (Ctrl+Alt+${i + 1})`;
+      b.addEventListener("click", () => showCat(name));
+      ed.cats.appendChild(b);
+    });
+    document.addEventListener("mousedown", (e) => { // clic ailleurs dans le document : on termine (la formule reste)
+      if (cur && !root.hidden && !root.contains(e.target) && !e.target.closest("#mathBtn") && !e.target.closest("math-field") && !document.querySelector("body > .ML__keyboard, .MLK__backdrop")?.contains(e.target)) closeEditor();
+    }, true);
+    return ed;
+  }
+
+  function showCat(name) {
+    ed.cats.querySelectorAll(".me-cat").forEach((b) => b.classList.toggle("on", b.textContent === name));
+    ed.chips.textContent = "";
+    for (const [label, latex] of PALETTE[name]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "me-chip"; b.textContent = label; b.title = latex.replace(/#\?/g, "▢");
+      b.addEventListener("mousedown", (e) => e.preventDefault()); // garde le focus dans le champ
+      b.addEventListener("click", () => insertTemplate(latex));
+      ed.chips.appendChild(b);
+    }
+    ed.palCat = name;
+  }
+
+  function insertTemplate(latex) {
+    if (!cur) return;
+    if (cur.mode === "visual" && cur.mf) {
+      cur.mf.insert(latex, { format: "latex", selectionMode: "placeholder", focus: true });
+      change(cur.mf.value);
+    } else {
+      const t = ed.code, s = t.selectionStart, e = t.selectionEnd;
+      const first = latex.indexOf("#?"), plain = latex.replace(/#\?/g, "");
+      t.setRangeText(plain, s, e, "end");
+      if (first >= 0) { t.selectionStart = t.selectionEnd = s + first; }
+      t.focus(); change(t.value);
+    }
+  }
+
+  async function switchMode(mode) {
+    if (!cur) return;
+    const latex = currentLatex();
+    if (mode === "visual" && /\\ce\s*\{/.test(latex)) { // MathLive ne connaît pas \ce : on reste en code
+      notify("La chimie (\\ce) se saisit en mode Code", "info", 2500); mode = "code";
+    }
+    cur.mode = mode;
+    ed.tabs.forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+    ed.root.dataset.mode = mode;
+    if (mode === "visual") {
+      try { await loadMathLive(); } catch (e) { notify("Saisie visuelle indisponible : mode Code", "err", 3000); return switchMode("code"); }
+      if (!cur.mf) {
+        const mf = document.createElement("math-field");
+        ed.visual.appendChild(mf); cur.mf = mf;
+        await customElements.whenDefined("math-field");
+        mf.mathVirtualKeyboardPolicy = "manual";
+        mf.smartFence = true; mf.smartMode = false;
+        mf.inlineShortcuts = { ...mf.inlineShortcuts, vec: "\\vec{#?}", mat: "\\begin{pmatrix} #? & #? \\\\ #? & #? \\end{pmatrix}", sys: "\\begin{cases} #? \\\\ #? \\end{cases}", deg: "^{\\circ}", dx: "\\,dx", rac: "\\sqrt{#?}", frac: "\\frac{#?}{#?}", lim: "\\lim_{#? \\to #?}", sum: "\\sum_{#?}^{#?}", int: "\\int_{#?}^{#?}", Delta: "\\Delta", ds: "\\displaystyle", ang: "\\widehat{#?}", seg: "\\overline{#?}" };
+        mf.addEventListener("input", () => { if (cur) change(mf.value, true); });
+        mf.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.ctrlKey && !e.shiftKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); closeEditor(); } }, true);
+      }
+      cur.mf.value = latex;
+      ed.visual.hidden = false; ed.code.hidden = true;
+      setTimeout(() => cur?.mf?.focus(), 0);
+    } else {
+      ed.code.value = latex; ed.visual.hidden = true; ed.code.hidden = false;
+      setTimeout(() => ed.code.focus(), 0);
+    }
+    preview(latex);
+  }
+  const currentLatex = () => (cur.mode === "visual" && cur.mf ? cur.mf.value : ed.code.value);
+
+  // Une modification : on met la formule à jour dans le document (aperçu direct derrière l'éditeur)
+  function change(latex, fromVisual) {
+    const tb = cur.tb;
+    if (latexOf(tb) === latex) return;
+    setLatex(tb, latex);
+    const box = boxEls.get(tb);
+    if (box) { const e = box.querySelector(".ed"); e.innerHTML = parasToHtml(tb.paras); box._base = JSON.stringify(readParas(e)); }
+    markDirty();
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(() => { paintBox(tb); }, 120);
+    preview(latex);
+  }
+  function preview(latex) {
+    const p = ed.preview;
+    if (!latex.trim()) { p.textContent = ""; p.className = "me-preview"; return; }
+    render(latex, "#111").then((r) => { if (!cur || currentLatex() !== latex) return; p.className = "me-preview"; p.innerHTML = r.svg; const sv = p.firstChild; sv.removeAttribute("style"); sv.setAttribute("width", r.w * 20 + "px"); sv.setAttribute("height", r.h * 20 + "px"); sv.style.maxWidth = "100%"; sv.style.color = "inherit"; })
+      .catch((e) => { if (cur && currentLatex() === latex) { p.className = "me-preview bad"; p.textContent = "Syntaxe incomplète ou invalide"; } });
+  }
+
+  async function openEditor(tb, isNew) {
+    buildEditor();
+    if (cur) closeEditor();
+    select(tb);
+    cur = { tb, mode: null, mf: null, isNew: !!isNew, before: latexOf(tb) };
+    ed.root.hidden = false; document.body.classList.add("math-editing");
+    showCat(ed.palCat || "Base");
+    const latex = latexOf(tb);
+    ed.code.value = latex;
+    await switchMode(/\\ce\s*\{/.test(latex) ? "code" : (localStorage.getItem("pdm.mathMode") || "visual"));
+    const box = boxEls.get(tb);
+    if (box) {
+      box.classList.add("editing");
+      const r = box.getBoundingClientRect(), limit = innerHeight - ed.root.offsetHeight - 30; // l'éditeur ne doit pas cacher la formule
+      if (r.bottom > limit) window.scrollBy({ top: r.bottom - limit + 40, behavior: "instant" });
+    }
+  }
+
+  function closeEditor() {
+    if (!cur) return;
+    const { tb } = cur;
+    try { localStorage.setItem("pdm.mathMode", cur.mode || "visual"); } catch (e) {}
+    clearTimeout(renderTimer);
+    if (window.mathVirtualKeyboard) try { window.mathVirtualKeyboard.hide(); } catch (e) {}
+    ed.root.hidden = true; document.body.classList.remove("math-editing");
+    if (cur.mf) { cur.mf.remove(); cur.mf = null; }
+    cur = null;
+    const empty = !latexOf(tb).trim();
+    if (empty) { textboxes = textboxes.filter((x) => x !== tb); if (selected === tb) selected = null; markDirty(); redraw(); }
+    else { paintBox(tb); boxEls.get(tb)?.classList.remove("editing"); redraw(); select(tb); }
+  }
+
+  // ---------- touche M, bouton ----------
+  document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key.toLowerCase() !== "m") return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.target.closest?.("math-field, #mathEd")) return;
+    if (typeof inDoc === "function" && !inDoc()) return;
+    e.preventDefault(); newFormula();
+  });
+  window.addEventListener("DOMContentLoaded", () => {});
+  document.getElementById("mathBtn")?.addEventListener("click", () => newFormula());
+  window.mathNew = newFormula;
+  window.mathOpen = openEditor;
+})();

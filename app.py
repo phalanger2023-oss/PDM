@@ -479,8 +479,12 @@ def read_annotations(doc):
                 elif style["border"]:  # annotation venue d'ailleurs : le trait déborde d'un demi-point
                     r = pymupdf.Rect(r.x0 + 0.5, r.y0 + 0.5, r.x1 - 0.5, r.y1 - 0.5)
                 paras = (meta or {}).get("paras") or pe.normalize_paras({"text": a.info.get("content", "")})
-                textboxes.append(transform_item({"page": n, "x0": r.x0, "y0": r.y0, "x1": r.x1, "y1": r.y1,
-                                                 "paras": paras, "z": zc, **style}, "t", page, False))
+                tbx = transform_item({"page": n, "x0": r.x0, "y0": r.y0, "x1": r.x1, "y1": r.y1,
+                                      "paras": paras, "z": zc, **style}, "t", page, False)
+                if (meta or {}).get("math"):
+                    tbx["math"] = True
+                    tbx["autow"] = True
+                textboxes.append(tbx)
             else:  # Square, Circle, Line, Polygon
                 if kind in ("Polygon", "Ink") and not (meta and meta.get("kind") in ("triangle", "pen", "rect", "ellipse")):
                     continue  # un polygone ou un tracé venu d'ailleurs : on n'y touche pas
@@ -710,8 +714,17 @@ def annotate(pdf_bytes, payload):
             "rot": _rot_of(t),
         }
         rect = pymupdf.Rect(t["x0"], t["y0"], t["x1"], t["y1"])
+        svg = t.get("svg") if t.get("math") else None
+        if svg and isinstance(svg, str) and len(svg) < 3_000_000 and svg.lstrip().startswith("<svg") and "<script" not in svg.lower() and "<foreignobject" not in svg.lower():
+            try:
+                a = pe.write_math_annot(doc, page, rect, paras, style, svg, ctx)
+                a.set_info(subject=TAG + json.dumps({**style, "rect": list(a.rect), "paras": paras, "math": True}))
+                pe.rotate_annot(a, style["rot"], ctx)
+                continue
+            except Exception as exc:  # dessin illisible : on retombe sur le texte du code (la formule reste rééditable)
+                print("formule : dessin ignoré :", exc)
         a = pe.write_text_annot(doc, page, rect, paras, style, ctx)
-        a.set_info(subject=TAG + json.dumps({**style, "rect": list(a.rect), "paras": paras}))
+        a.set_info(subject=TAG + json.dumps({**style, "rect": list(a.rect), "paras": paras, **({"math": True} if t.get("math") else {})}))
         pe.rotate_annot(a, style["rot"], ctx)  # après les métadonnées : elles gardent le rectangle non tourné
 
     pe.finalize_aps(doc, ctx)  # en dernier : voir la remarque dans pdfedit.write_text_annot

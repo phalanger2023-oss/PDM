@@ -1112,3 +1112,39 @@ body.sheet-mode .page.sh-sheet { box-shadow: 0 1px 2px rgba(15, 15, 15, .08), 0 
 .sbtn .ic { width: 16px; height: 16px; }
 .sheetlabel { color: var(--muted); padding: 0 4px; white-space: nowrap; }
 .sheetbgs .seg-btn { height: 28px; font-size: 13px; padding: 0 10px; }
+
+/* ---------- Formules (M) ---------- */
+.tb.math { cursor: grab; }
+.tb.math .ed { position: absolute; visibility: hidden; height: 0; overflow: hidden; pointer-events: none; padding: 0 !important; }
+.tb.math .tb-edge, .tb.math .tb-top, .tb.math .tb-bottom { display: none; }
+.mathview { display: inline-block; padding: 2px 4px; line-height: 0; min-width: 24px; }
+.mathview svg { display: block; overflow: visible; }
+.mathview.empty, .mathview.bad { font: 13px/1.3 var(--font, system-ui); color: #888; line-height: 1.3; padding: 4px 8px; }
+.mathview.bad { color: #c92a2a; }
+.tb.math.editing, .tb.math.selected { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; border-radius: 4px; }
+#mathEd { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(780px, 96vw); z-index: 90; background: var(--panel, #fff); color: var(--text, #1f2328); border: 1px solid var(--line, #d0d7de); border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.22), 0 2px 8px rgba(0,0,0,.1); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; animation: me-in .16s ease-out; }
+#mathEd[hidden] { display: none; }
+@keyframes me-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+#mathEd .me-head { display: flex; align-items: center; gap: 10px; }
+#mathEd .me-tabs { display: flex; background: var(--tint, #f1f3f5); border-radius: 999px; padding: 3px; }
+#mathEd .me-tab { border: 0; background: transparent; padding: 5px 16px; border-radius: 999px; font: inherit; font-weight: 600; font-size: 13px; color: inherit; cursor: pointer; }
+#mathEd .me-tab.on { background: var(--accent, #3b82f6); color: #fff; }
+#mathEd .me-hint { flex: 1; font-size: 11.5px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mathEd .me-kb, #mathEd .me-close { border: 1px solid var(--line, #d0d7de); background: transparent; color: inherit; border-radius: 10px; width: 34px; height: 30px; cursor: pointer; font-size: 15px; }
+#mathEd .me-close { background: var(--accent, #3b82f6); border-color: transparent; color: #fff; }
+#mathEd[data-mode="code"] .me-kb { display: none; }
+#mathEd .me-body { display: grid; grid-template-columns: 1fr; gap: 8px; }
+#mathEd math-field { width: 100%; font-size: 24px; border: 1px solid var(--line, #d0d7de); border-radius: 12px; padding: 8px 12px; background: var(--bg, #fff); color: inherit; --caret-color: var(--accent, #3b82f6); --selection-background-color: rgba(59,130,246,.25); --keyboard-zindex: 300; }
+#mathEd .me-code { width: 100%; box-sizing: border-box; min-height: 74px; resize: vertical; font: 15px/1.4 ui-monospace, Menlo, Consolas, monospace; border: 1px solid var(--line, #d0d7de); border-radius: 12px; padding: 8px 12px; background: var(--bg, #fff); color: inherit; }
+#mathEd .me-preview { min-height: 22px; max-height: 120px; overflow: auto; text-align: center; font-size: 13px; }
+#mathEd[data-mode="visual"] .me-preview:not(.bad) { display: none; }
+#mathEd .me-preview.bad { color: #c92a2a; }
+#mathEd .me-pal { display: flex; flex-direction: column; gap: 6px; }
+#mathEd .me-cats { display: flex; gap: 4px; flex-wrap: wrap; }
+#mathEd .me-cat { border: 0; background: transparent; color: inherit; opacity: .7; padding: 3px 10px; border-radius: 999px; font: inherit; font-size: 12.5px; cursor: pointer; }
+#mathEd .me-cat.on { background: var(--tint, #eef2ff); opacity: 1; font-weight: 600; }
+#mathEd .me-chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 96px; overflow: auto; }
+#mathEd .me-chip { border: 1px solid var(--line, #d0d7de); background: var(--bg, #fff); color: inherit; border-radius: 8px; padding: 3px 9px; min-width: 34px; height: 30px; font: inherit; font-size: 14px; cursor: pointer; }
+#mathEd .me-chip:hover { border-color: var(--accent, #3b82f6); background: var(--tint, #eef2ff); }
+body.math-editing .sheetbar { display: none; }
+@media (max-width: 700px) { #mathEd .me-hint { display: none; } }
