@@ -33,6 +33,7 @@
   bind("#sheetModeSeg [data-sheetmode]", "sheetmode", "sheetMode");
   bind("#mathModeSeg [data-mathmode]", "mathmode", "mathMode");
   bind("#mathAlignSeg [data-mathalign]", "mathalign", "mathAlign");
+  bind("#mathDigitsSeg [data-mathdigits]", "mathdigits", "mathDigits");
   $s("mathSize").addEventListener("change", (e) => { prefs.mathSize = Math.min(Math.max(Number(e.target.value) || 18, 8), 72); savePrefs(); applyPrefs(); });
 
   const _apply = window.applyPrefs;
@@ -44,8 +45,10 @@
     on("#zoomOpenSeg [data-zoomopen]", "zoomopen", prefs.zoomOpen === "fit" ? "fit" : "last");
     on("#sheetBgSeg [data-sheetbg]", "sheetbg", ["lines", "grid"].includes(prefs.sheetBg) ? prefs.sheetBg : "blank");
     on("#sheetModeSeg [data-sheetmode]", "sheetmode", prefs.sheetMode === "side" ? "side" : "focus");
+    if (typeof applySheetClasses === "function" && typeof pdfDoc !== "undefined" && pdfDoc && pages.length) applySheetClasses();
     on("#mathModeSeg [data-mathmode]", "mathmode", prefs.mathMode === "code" ? "code" : "visual");
     on("#mathAlignSeg [data-mathalign]", "mathalign", prefs.mathAlign === "off" ? "off" : "on");
+    on("#mathDigitsSeg [data-mathdigits]", "mathdigits", prefs.mathDigits === "off" ? "off" : "on");
     if (document.activeElement !== $s("mathSize")) $s("mathSize").value = prefs.mathSize || 18;
   };
 

@@ -10,6 +10,9 @@ RELEASES = [
     {
         "version": "1.9.0", "date": "2026-12-07",
         "nouveautes": [
+            "Formules sur une feuille : elles s'enchaînent comme une liste, sans avoir à les placer. M ou Entrée ouvre la suivante juste dessous (même départ à gauche) ; si une formule grandit, celles du dessous sont repoussées ; si la feuille est pleine, la suivante passe sur la feuille d'après.",
+            "Éditeur de formules : sur un clavier AZERTY, la rangée des chiffres donne 1 2 3… sans Maj et & é \" ' ( - è _ ç à avec Maj (réglable). Exposants corrigés : x^10 reste un seul exposant, Espace (ou =) en sort ; le menu affiche de vrais exposants et indices, et propose des symboles et structures plutôt que des formules toutes faites.",
+            "Réglage « Côte à côte » : en lecture normale, la feuille d'une page s'affiche à droite de celle-ci (elle apparaissait en dessous après la réouverture du document).",
             "Mode présentation : touche L, le PDF passe en plein écran, une page à la fois (flèches, Espace, Entrée ou clic pour changer de page ; Échap pour quitter). Touche O : sommaire (signets) du PDF, un clic mène à la page.",
             "Formules : formules récentes (Ctrl+Alt+7) et « Mes gabarits » (Ctrl+Alt+8, étoile ☆ ou Ctrl+Maj+S pour garder une formule, clic droit pour la retirer) ; Alt+1…9 insère le gabarit numéroté de la catégorie affichée ; Maj+Entrée termine la formule et en ouvre une nouvelle juste en dessous, pour dérouler un calcul ligne par ligne ; les formules enchaînées s'alignent automatiquement sur leur premier « = » (réglable dans Réglages → Feuilles et formules) ; quelques gabarits en plus (texte, moyenne, écart-type, identités remarquables).",
             "Les pages flottent un peu plus (ombres plus douces), les fenêtres et l'éditeur de formules apparaissent avec un petit mouvement discret (désactivé si votre système réduit les animations).",

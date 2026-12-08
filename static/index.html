@@ -191,7 +191,7 @@
             <dt>Ctrl + clic (miniatures)</dt><dd>Choisir plusieurs pages, puis ⇅ pour les télécharger à l'envers</dd>
             <dt>S · Maj + S</dt><dd>Feuille de développement : créer celle de la page affichée, ou revenir au cours ; Maj+S bascule entre la feuille seule et le côte à côte</dd>
             <dt class="keyhead">Maths et chimie</dt>
-            <dt>M</dt><dd>Nouvelle formule (maths, physique, chimie) ; Ctrl+E bascule Visuel ⇄ Code, Ctrl+Entrée ou Échap termine, Maj+Entrée enchaîne une formule dessous, Alt+1…9 insère un gabarit, Ctrl+Alt+1…8 change de catégorie (7 : Récentes, 8 : Mes gabarits)</dd>
+            <dt>M</dt><dd>Nouvelle formule (maths, physique, chimie) ; Ctrl+E bascule Visuel ⇄ Code, Ctrl+Entrée ou Échap termine, Maj+Entrée enchaîne une formule dessous (sur une feuille, Entrée suffit : les formules s'empilent toutes seules), Espace sort d'un exposant ou d'un indice, Alt+1…9 insère un gabarit, Ctrl+Alt+1…8 change de catégorie (7 : Récentes, 8 : Mes gabarits)</dd>
             <dt class="keyhead">Affichage et navigation</dt>
             <dt>W</dt><dd>Ajuster à la largeur</dd>
             <dt>L</dt><dd>Mode présentation plein écran (flèches, Espace, clic : changer de page ; Échap : quitter)</dd>
@@ -287,6 +287,11 @@
             <div class="modes" id="mathModeSeg">
               <button class="seg-btn" data-mathmode="visual">Visuel</button>
               <button class="seg-btn" data-mathmode="code">Code</button>
+            </div></div>
+          <div class="prow"><span>Chiffres sans Maj dans les formules (clavier AZERTY)</span>
+            <div class="modes" id="mathDigitsSeg">
+              <button class="seg-btn" data-mathdigits="on">Oui</button>
+              <button class="seg-btn" data-mathdigits="off">Non</button>
             </div></div>
           <div class="prow"><span>Aligner sur « = » les formules enchaînées (Maj+Entrée)</span>
             <div class="modes" id="mathAlignSeg">

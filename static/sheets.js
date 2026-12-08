@@ -28,7 +28,20 @@ async function setSheetBg(parent, bg) {
 }
 
 // ---------- Affichage ----------
+// Réglage « Côte à côte » hors vue feuille : à l'ouverture d'un document, chaque feuille s'affiche à droite de sa page (et non en dessous, à la suite des pages)
+function layoutInlineSheets() {
+  const on = !sheetView && prefs.sheetMode === "side" && (docMeta.sheets || []).length > 0 && !document.body.classList.contains("phone") && innerWidth >= 900;
+  document.body.classList.toggle("sheet-inline", on);
+  let row = 0;
+  pages.forEach((p, i) => {
+    const n = i + 1;
+    if (!on) { p.div.style.gridRow = p.div.style.gridColumn = ""; return; }
+    if (isSheet(n)) { p.div.style.gridRow = String(row); p.div.style.gridColumn = String(2 + Math.max(0, sheetsOf(mainOf(n)).indexOf(n))); }
+    else { row++; p.div.style.gridRow = String(row); p.div.style.gridColumn = "1"; }
+  });
+}
 function applySheetClasses() {
+  layoutInlineSheets();
   document.body.classList.toggle("sheet-mode", !!sheetView);
   document.body.classList.toggle("sheet-focus", sheetView?.mode === "focus");
   document.body.classList.toggle("sheet-side", sheetView?.mode === "side");
@@ -165,6 +178,7 @@ function addSheetMenuItems(list, n, item, sep) {
 // ---------- Cycle de vie ----------
 function onSheetsMeta() { // les réglages du document sont chargés : on rétablit la vue d'avant un rechargement
   decorateSheetThumbs();
+  layoutInlineSheets();
   if (resumeSheetView) { const r = resumeSheetView; resumeSheetView = null; if (sheetsOf(r.parent).length) enterSheetView(r.parent, r.mode); }
 }
 function onSheetsClosed() {

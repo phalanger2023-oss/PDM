@@ -117,6 +117,33 @@
   }
   window.mathEnsureRendered = ensureRendered;
 
+  // ---------- feuilles parallèles : les formules s'enchaînent comme une liste (pas besoin de les placer) ----------
+  const onSheet = (n) => typeof isSheet === "function" && isSheet(n);
+  const FLOW_GAP = 0.5; // espace entre deux formules, en fois la taille
+  /** Où poser la prochaine formule d'une feuille : sous la dernière (même départ à gauche) ; sur la feuille suivante si celle-ci est pleine. */
+  function flowPlace(page, size) {
+    const h = size * 1.6, ph = () => (pages[page - 1]?.div.offsetHeight || 800) / SCALE;
+    const mine = (p) => textboxes.filter((t) => t.page === p && t.math);
+    const list = mine(page).sort((a, b) => a.y1 - b.y1), last = list[list.length - 1];
+    let x = last ? last.x0 : 56, y = last ? last.y1 + size * FLOW_GAP : 56;
+    if (y + h > ph() - 30) {
+      const sib = sheetsOf(mainOf(page)), nxt = sib[sib.indexOf(page) + 1];
+      if (nxt) { const l2 = mine(nxt).sort((a, b) => a.y1 - b.y1), e = l2[l2.length - 1]; return { page: nxt, x: e ? e.x0 : 56, y: e ? e.y1 + size * FLOW_GAP : 56 }; }
+      if (typeof notify === "function") notify("La feuille est pleine : ajoutez-en une (touche S)", "ok", 4000);
+    }
+    return { page, x, y };
+  }
+  /** Une formule qui grandit repousse vers le bas celles qui la suivent, pour qu'elles ne se chevauchent jamais. */
+  function pushDown(tb) {
+    if (!onSheet(tb.page) || !textboxes.includes(tb)) return;
+    let minY = tb.y1 + tb.size * FLOW_GAP, moved = false;
+    for (const t of textboxes.filter((t) => t.page === tb.page && t.math && t !== tb && t.y0 >= tb.y0).sort((a, b) => a.y0 - b.y0)) {
+      if (t.y0 < minY) { const d = minY - t.y0; t.y0 += d; t.y1 += d; moved = true; }
+      minY = t.y1 + t.size * FLOW_GAP;
+    }
+    if (moved) { markDirty(); redraw(); }
+  }
+
   // ---------- création ----------
   function newFormula() {
     if (typeof inDoc === "function" && !inDoc()) return;
@@ -124,45 +151,47 @@
     const top = ptrAt ? ptrAt.y : Math.max(0, (window.scrollY - pages[cur - 1].div.offsetTop) / SCALE) + 80;
     const left = ptrAt ? ptrAt.x : 80;
     const size = Math.min(Math.max(Number(prefs.mathSize) || 18, 8), 72);
-    const tb = { page: cur, x0: left, y0: top, x1: left + 60, y1: top + size * 1.6, paras: [[]], ...defaults, size, fill: null, border: false, rot: 0, z: nextZ(), math: true, autow: true };
+    const fp = onSheet(cur) ? flowPlace(cur, size) : null;
+    const tb = { page: fp ? fp.page : cur, x0: fp ? fp.x : left, y0: fp ? fp.y : top, x1: (fp ? fp.x : left) + 60, y1: (fp ? fp.y : top) + size * 1.6, paras: [[]], ...defaults, size, fill: null, border: false, rot: 0, z: nextZ(), math: true, autow: true };
     textboxes.push(tb); selected = tb; markDirty(); redraw();
     openEditor(tb, true);
   }
 
   // ---------- gabarits ----------
   const PALETTE = {
+    // Étiquettes : « ^{…} » = exposant, « _{…} » = indice (affichés en vrai exposant / indice dans le menu). Des symboles et des structures, pas des formules toutes faites.
     "Base": [
-      ["a⁄b", "\\frac{#?}{#?}"], ["x²", "#?^{2}"], ["xⁿ", "#?^{#?}"], ["xₙ", "#?_{#?}"], ["√", "\\sqrt{#?}"], ["ⁿ√", "\\sqrt[#?]{#?}"],
-      ["( )", "\\left(#?\\right)"], ["| |", "\\left|#?\\right|"], ["±", "\\pm "], ["×", "\\times "], ["÷", "\\div "], ["·", "\\cdot "],
-      ["≤", "\\le "], ["≥", "\\ge "], ["≠", "\\ne "], ["≈", "\\approx "], ["∞", "\\infty "], ["°", "^{\\circ}"], ["%", "\\%"],
-      ["Texte", "\\text{#?}"], ["x̄", "\\overline{x}"], ["σ", "\\sigma "], ["π", "\\pi "], ["α", "\\alpha "], ["β", "\\beta "], ["θ", "\\theta "], ["λ", "\\lambda "], ["Δ", "\\Delta "], ["Ω", "\\Omega "], ["µ", "\\mu "], ["φ", "\\varphi "],
+      ["a⁄b", "\\frac{#?}{#?}"], ["x^{2}", "#?^{2}"], ["x^{3}", "#?^{3}"], ["x^{n}", "#?^{#?}"], ["x_{n}", "#?_{#?}"], ["x^{-1}", "#?^{-1}"], ["e^{x}", "e^{#?}"], ["10^{n}", "10^{#?}"],
+      ["√", "\\sqrt{#?}"], ["ⁿ√", "\\sqrt[#?]{#?}"], ["( )", "\\left(#?\\right)"], ["| |", "\\left|#?\\right|"], ["±", "\\pm "], ["×", "\\times "], ["÷", "\\div "], ["·", "\\cdot "],
+      ["≤", "\\le "], ["≥", "\\ge "], ["≠", "\\ne "], ["≈", "\\approx "], ["∞", "\\infty "], ["°", "^{\\circ}"], ["%", "\\%"], ["Texte", "\\text{#?}"], ["x̄", "\\overline{x}"],
+      ["π", "\\pi "], ["α", "\\alpha "], ["β", "\\beta "], ["γ", "\\gamma "], ["θ", "\\theta "], ["λ", "\\lambda "], ["µ", "\\mu "], ["σ", "\\sigma "], ["φ", "\\varphi "], ["ω", "\\omega "], ["Δ", "\\Delta "], ["Σ", "\\Sigma "], ["Ω", "\\Omega "],
     ],
     "Analyse": [
-      ["lim", "\\lim_{#? \\to #?} #?"], ["∑", "\\sum_{#?}^{#?} #?"], ["∏", "\\prod_{#?}^{#?} #?"], ["∫", "\\int #? \\,d#?"], ["∫ₐᵇ", "\\int_{#?}^{#?} #? \\,d#?"],
-      ["f′", "f'(#?)"], ["dy/dx", "\\frac{d#?}{d#?}"], ["∂/∂x", "\\frac{\\partial #?}{\\partial #?}"], ["sin", "\\sin\\left(#?\\right)"], ["cos", "\\cos\\left(#?\\right)"],
-      ["tan", "\\tan\\left(#?\\right)"], ["ln", "\\ln\\left(#?\\right)"], ["log", "\\log_{#?}\\left(#?\\right)"], ["eˣ", "e^{#?}"], ["→", "\\to "], ["∈", "\\in "],
-      ["ℝ", "\\mathbb{R}"], ["ℕ", "\\mathbb{N}"], ["ℤ", "\\mathbb{Z}"], ["ℚ", "\\mathbb{Q}"], ["[ a ; b ]", "\\left[#? ; #?\\right]"], ["]−∞ ; a[", "\\left]-\\infty ; #?\\right["],
+      ["lim", "\\lim_{#? \\to #?} #?"], ["∑", "\\sum_{#?}^{#?} #?"], ["∏", "\\prod_{#?}^{#?} #?"], ["∫", "\\int #? \\,d#?"], ["∫_{a}^{b}", "\\int_{#?}^{#?} #? \\,d#?"], ["∬", "\\iint "], ["∮", "\\oint "],
+      ["f′", "f'(#?)"], ["d/dx", "\\frac{d#?}{d#?}"], ["∂/∂x", "\\frac{\\partial #?}{\\partial #?}"], ["∇", "\\nabla "], ["sin", "\\sin\\left(#?\\right)"], ["cos", "\\cos\\left(#?\\right)"],
+      ["tan", "\\tan\\left(#?\\right)"], ["ln", "\\ln\\left(#?\\right)"], ["log", "\\log_{#?}\\left(#?\\right)"], ["→", "\\to "], ["∈", "\\in "], ["∉", "\\notin "],
+      ["ℝ", "\\mathbb{R}"], ["ℕ", "\\mathbb{N}"], ["ℤ", "\\mathbb{Z}"], ["ℚ", "\\mathbb{Q}"], ["ℂ", "\\mathbb{C}"], ["[ a ; b ]", "\\left[#? ; #?\\right]"], ["]−∞ ; a[", "\\left]-\\infty ; #?\\right["],
     ],
     "Algèbre": [
       ["Système", "\\begin{cases} #? \\\\ #? \\end{cases}"], ["Matrice 2×2", "\\begin{pmatrix} #? & #? \\\\ #? & #? \\end{pmatrix}"], ["Matrice 3×3", "\\begin{pmatrix} #? & #? & #? \\\\ #? & #? & #? \\\\ #? & #? & #? \\end{pmatrix}"],
-      ["Déterminant", "\\begin{vmatrix} #? & #? \\\\ #? & #? \\end{vmatrix}"], ["Aligné", "\\begin{aligned} #? &= #? \\\\ &= #? \\end{aligned}"], ["Vecteur", "\\vec{#?}"], ["Vecteur col.", "\\begin{pmatrix} #? \\\\ #? \\end{pmatrix}"],
-      ["Binôme", "\\binom{#?}{#?}"], ["Δ = b²−4ac", "\\Delta = b^{2} - 4ac"], ["Racines", "x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}"], ["(a+b)²", "(a+b)^{2} = a^{2} + 2ab + b^{2}"], ["(a−b)²", "(a-b)^{2} = a^{2} - 2ab + b^{2}"], ["a²−b²", "a^{2} - b^{2} = (a-b)(a+b)"], ["⇒", "\\Rightarrow "], ["⇔", "\\Leftrightarrow "],
-      ["∀", "\\forall "], ["∃", "\\exists "], ["∪", "\\cup "], ["∩", "\\cap "], ["⊂", "\\subset "], ["∅", "\\emptyset "], ["barré", "\\cancel{#?}"], ["⏞", "\\overbrace{#?}^{#?}"],
+      ["Déterminant", "\\begin{vmatrix} #? & #? \\\\ #? & #? \\end{vmatrix}"], ["Aligné sur =", "\\begin{aligned} #? &= #? \\\\ &= #? \\end{aligned}"], ["Vecteur", "\\vec{#?}"], ["Vecteur col.", "\\begin{pmatrix} #? \\\\ #? \\end{pmatrix}"],
+      ["Binôme", "\\binom{#?}{#?}"], ["⇒", "\\Rightarrow "], ["⇔", "\\Leftrightarrow "], ["⟹", "\\implies "], ["∀", "\\forall "], ["∃", "\\exists "], ["∪", "\\cup "], ["∩", "\\cap "], ["⊂", "\\subset "], ["∅", "\\emptyset "],
+      ["barré", "\\cancel{#?}"], ["accolade ⏞", "\\overbrace{#?}^{#?}"], ["Δ", "\\Delta "], ["∴", "\\therefore "],
     ],
     "Géométrie": [
-      ["AB⃗", "\\overrightarrow{#?}"], ["Segment", "\\overline{#?}"], ["Angle", "\\widehat{#?}"], ["∠", "\\angle "], ["∥", "\\parallel "], ["⊥", "\\perp "], ["△", "\\triangle "],
-      ["Pythagore", "#?^{2} + #?^{2} = #?^{2}"], ["sin α", "\\sin \\alpha = \\frac{\\text{opposé}}{\\text{hypoténuse}}"], ["Thalès", "\\frac{#?}{#?} = \\frac{#?}{#?}"],
-      ["Aire cercle", "\\mathcal{A} = \\pi r^{2}"], ["Périmètre", "P = 2\\pi r"], ["Produit scal.", "\\vec{u} \\cdot \\vec{v}"], ["Norme", "\\left\\lVert \\vec{#?} \\right\\rVert"],
+      ["AB⃗", "\\overrightarrow{#?}"], ["Segment", "\\overline{#?}"], ["Angle", "\\widehat{#?}"], ["∠", "\\angle "], ["∥", "\\parallel "], ["⊥", "\\perp "], ["△", "\\triangle "], ["≅", "\\cong "], ["∼", "\\sim "],
+      ["u⃗·v⃗", "\\vec{u} \\cdot \\vec{v}"], ["Norme ‖u⃗‖", "\\left\\lVert \\vec{#?} \\right\\rVert"], ["°", "^{\\circ}"], ["′", "^{\\prime}"], ["″", "^{\\prime\\prime}"],
+      ["Cercle 𝒞", "\\mathcal{C}"], ["Aire 𝒜", "\\mathcal{A}"], ["Droite (d)", "(d)"], ["Demi-droite", "[#?)"],
     ],
     "Physique": [
-      ["F = ma", "F = m \\cdot a"], ["v = d/t", "v = \\frac{d}{t}"], ["E = mc²", "E = mc^{2}"], ["U = RI", "U = R \\cdot I"], ["Ec", "E_c = \\frac{1}{2} m v^{2}"], ["Ep", "E_p = m g h"],
-      ["Unité", "\\,\\mathrm{#?}"], ["m/s", "\\,\\mathrm{m \\cdot s^{-1}}"], ["m/s²", "\\,\\mathrm{m \\cdot s^{-2}}"], ["N", "\\,\\mathrm{N}"], ["J", "\\,\\mathrm{J}"], ["W", "\\,\\mathrm{W}"], ["Ω", "\\,\\Omega"], ["Hz", "\\,\\mathrm{Hz}"],
-      ["Vecteur F", "\\vec{F}"], ["Σ F⃗", "\\sum \\vec{F} = m \\vec{a}"], ["Δ", "\\Delta #?"], ["×10ⁿ", "\\times 10^{#?}"],
+      ["Unité", "\\,\\mathrm{#?}"], ["m·s^{-1}", "\\,\\mathrm{m \\cdot s^{-1}}"], ["m·s^{-2}", "\\,\\mathrm{m \\cdot s^{-2}}"], ["N", "\\,\\mathrm{N}"], ["J", "\\,\\mathrm{J}"], ["W", "\\,\\mathrm{W}"], ["V", "\\,\\mathrm{V}"], ["A", "\\,\\mathrm{A}"], ["Ω", "\\,\\Omega"], ["Hz", "\\,\\mathrm{Hz}"], ["kg", "\\,\\mathrm{kg}"], ["°C", "\\,^{\\circ}\\mathrm{C}"],
+      ["F⃗", "\\vec{F}"], ["v⃗", "\\vec{v}"], ["a⃗", "\\vec{a}"], ["Σ", "\\sum "], ["Δ", "\\Delta #?"], ["×10^{n}", "\\times 10^{#?}"], ["ρ", "\\rho "], ["ε", "\\varepsilon "], ["λ", "\\lambda "], ["τ", "\\tau "],
+      ["X_{i}", "#?_{\\mathrm{#?}}"], ["∝", "\\propto "],
     ],
     "Chimie": [
-      ["H₂O", "\\ce{H2O}"], ["CO₂", "\\ce{CO2}"], ["Réaction →", "\\ce{#? -> #?}"], ["Équilibre ⇌", "\\ce{#? <=> #?}"], ["Bilan", "\\ce{2H2 + O2 -> 2H2O}"],
-      ["Ion +", "\\ce{Na+}"], ["Ion 2−", "\\ce{SO4^2-}"], ["Combustion", "\\ce{CH4 + 2O2 -> CO2 + 2H2O}"], ["Précipité ↓", "\\ce{#? v}"], ["Gaz ↑", "\\ce{#? ^}"],
-      ["Concentration", "[\\ce{#?}]"], ["mol/L", "\\,\\mathrm{mol \\cdot L^{-1}}"], ["n = m/M", "n = \\frac{m}{M}"], ["c = n/V", "c = \\frac{n}{V}"], ["pH", "\\mathrm{pH} = -\\log\\left[\\ce{H3O+}\\right]"], ["Cu²⁺", "\\ce{Cu^2+}"],
+      ["Réaction →", "\\ce{#? -> #?}"], ["Équilibre ⇌", "\\ce{#? <=> #?}"], ["Indice ₙ", "\\ce{#?_{#?}}"], ["Ion +", "\\ce{#?^{+}}"], ["Ion −", "\\ce{#?^{-}}"], ["Ion n+", "\\ce{#?^{#?+}}"], ["Ion n−", "\\ce{#?^{#?-}}"],
+      ["Précipité ↓", "\\ce{#? v}"], ["Gaz ↑", "\\ce{#? ^}"], ["[ ] concentration", "[\\ce{#?}]"], ["mol·L^{-1}", "\\,\\mathrm{mol \\cdot L^{-1}}"], ["mol", "\\,\\mathrm{mol}"], ["g·mol^{-1}", "\\,\\mathrm{g \\cdot mol^{-1}}"],
+      ["(aq)", "_{(aq)}"], ["(s)", "_{(s)}"], ["(l)", "_{(l)}"], ["(g)", "_{(g)}"], ["Molécule", "\\ce{#?}"], ["pH", "\\mathrm{pH}"],
     ],
   };
 
@@ -222,6 +251,31 @@
   }
   function syncStar() { if (!cur || !ed.star) return; const on = mine().includes(unwrapLines(currentLatex()).trim()); ed.star.textContent = on ? "★" : "☆"; ed.star.classList.toggle("on", on); }
 
+  // ---------- chiffres sans Maj (clavier AZERTY) : la rangée des chiffres donne 1 2 3… sans Maj et & é " ' ( - è _ ç à avec Maj ----------
+  const AZ_ROW = { Digit1: "&", Digit2: "é", Digit3: '"', Digit4: "'", Digit5: "(", Digit6: "-", Digit7: "è", Digit8: "_", Digit9: "ç", Digit0: "à" };
+  const keyDigit = (e) => { const c = /^(?:Digit|Numpad)([0-9])$/.exec(e.code || ""); return c ? c[1] : /^[0-9]$/.test(e.key) ? e.key : ""; };
+  /** Renvoie le caractère à saisir à la place de la touche, ou null si on laisse faire le clavier. */
+  function azertyChar(e) {
+    if (prefs.mathDigits === "off" || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return null;
+    const sp = AZ_ROW[e.code]; if (!sp) return null;
+    if (!e.shiftKey && e.key === sp) return e.code.slice(5);          // touche seule → le chiffre
+    if (e.shiftKey && /^[0-9]$/.test(e.key)) return sp;               // Maj + touche → le caractère spécial
+    return null;
+  }
+  /** Le curseur est-il dans un exposant ou un indice ? (accès au modèle interne de MathLive ; sans danger si indisponible) */
+  function inScript(mf) { try { const b = mf._mathfield.model.at(mf.position)?.parentBranch; return b === "superscript" || b === "subscript"; } catch (e) { return false; } }
+  function typeInto(mf, ch) { try { mf.executeCommand(["typedText", ch]); } catch (err) { mf.insert(ch); } }
+
+  /** Étiquette d'un gabarit : « x^{2} » devient x avec un vrai exposant, « x_{n} » un vrai indice (les menus de l'utilisateur restent en texte brut). */
+  function chipLabel(b, label, cat) {
+    if (cat === "Récentes" || cat === "Mes gabarits" || !/[\^_]\{/.test(label)) { b.textContent = label; return; }
+    for (const part of label.split(/([\^_]\{[^}]*\})/)) {
+      if (!part) continue;
+      const mm = /^([\^_])\{([^}]*)\}$/.exec(part);
+      if (mm) { const s = document.createElement(mm[1] === "^" ? "sup" : "sub"); s.textContent = mm[2]; b.appendChild(s); } else b.appendChild(document.createTextNode(part));
+    }
+  }
+
   // ---------- éditeur ----------
   let ed = null;       // éléments de l'éditeur
   let cur = null;      // { tb, mode, mf }
@@ -237,7 +291,7 @@
           <button type="button" class="me-tab" data-mode="visual" role="tab" title="Saisie visuelle : raccourcis façon calculatrice, champs à compléter (Ctrl+E)">Visuel</button>
           <button type="button" class="me-tab" data-mode="code" role="tab" title="Code LaTeX avec aperçu en direct (Ctrl+E)">Code</button>
         </div>
-        <span class="me-hint">Ctrl+Entrée / Échap : terminer · Maj+Entrée : formule suivante · Alt+1…9 : gabarit · Ctrl+E : Visuel ⇄ Code</span>
+        <span class="me-hint">Ctrl+Entrée : terminer · Maj+Entrée : suivante · Espace : sortir d'un exposant</span>
         <button type="button" class="me-star" title="Garder cette formule dans « Mes gabarits » (Ctrl+Maj+S)" aria-label="Garder la formule">☆</button>
         <button type="button" class="me-kb" title="Clavier virtuel de symboles" aria-label="Clavier virtuel">⌨</button>
         <button type="button" class="me-close" title="Terminer (Échap)" aria-label="Terminer">✓</button>
@@ -260,12 +314,13 @@
     ed.star.addEventListener("click", keepCurrent);
     q(".me-kb").addEventListener("click", () => { if (cur?.mf && window.mathVirtualKeyboard) { cur.mf.focus(); window.mathVirtualKeyboard.show(); } });
     ed.code.addEventListener("input", () => { if (cur) change(ed.code.value); });
+    ed.code.addEventListener("keydown", (e) => { const ch = azertyChar(e); if (ch) { e.preventDefault(); const t = ed.code; t.setRangeText(ch, t.selectionStart, t.selectionEnd, "end"); t.dispatchEvent(new Event("input")); } });
     root.addEventListener("keydown", (e) => {
       const k = e.key.toLowerCase();
       if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); e.stopPropagation(); closeEditor(); }
       else if ((e.ctrlKey || e.metaKey) && k === "e") { e.preventDefault(); e.stopPropagation(); switchMode(cur?.mode === "visual" ? "code" : "visual"); }
-      else if ((e.ctrlKey || e.metaKey) && e.altKey && /^[1-8]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const names = [...Object.keys(PALETTE), "Récentes", "Mes gabarits"]; if (names[+e.key - 1]) showCat(names[+e.key - 1]); }
-      else if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); ed.chips.querySelector(`.me-chip[data-n="${e.key}"]`)?.click(); }
+      else if ((e.ctrlKey || e.metaKey) && e.altKey && /^[1-8]$/.test(keyDigit(e))) { e.preventDefault(); e.stopPropagation(); const names = [...Object.keys(PALETTE), "Récentes", "Mes gabarits"]; if (names[+keyDigit(e) - 1]) showCat(names[+keyDigit(e) - 1]); }
+      else if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(keyDigit(e))) { e.preventDefault(); e.stopPropagation(); ed.chips.querySelector(`.me-chip[data-n="${keyDigit(e)}"]`)?.click(); }
       else if ((e.ctrlKey || e.metaKey) && e.shiftKey && k === "s") { e.preventDefault(); e.stopPropagation(); keepCurrent(); }
       else if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); closeEditor(true); }
       else e.stopPropagation(); // les raccourcis de l'appli (S, M, P…) ne doivent pas se déclencher pendant la saisie
@@ -297,7 +352,7 @@
     let n = 0;
     for (const [label, latex] of items) {
       const b = document.createElement("button");
-      b.type = "button"; b.className = "me-chip"; b.textContent = label; b.title = latex.replace(/#\?/g, "▢");
+      b.type = "button"; b.className = "me-chip"; chipLabel(b, label, name); b.title = latex.replace(/#\?/g, "▢");
       if (++n <= 9) b.dataset.n = n;
       b.addEventListener("mousedown", (e) => e.preventDefault()); // garde le focus dans le champ
       b.addEventListener("click", () => insertTemplate(latex));
@@ -338,9 +393,18 @@
         await customElements.whenDefined("math-field");
         mf.mathVirtualKeyboardPolicy = "manual";
         mf.smartFence = true; mf.smartMode = false;
+        mf.smartSuperscript = false; // x^10 doit donner un exposant à deux chiffres : on sort de l'exposant avec Espace ou la flèche →
         mf.inlineShortcuts = { ...mf.inlineShortcuts, vec: "\\vec{#?}", mat: "\\begin{pmatrix} #? & #? \\\\ #? & #? \\end{pmatrix}", sys: "\\begin{cases} #? \\\\ #? \\end{cases}", deg: "^{\\circ}", dx: "\\,dx", rac: "\\sqrt{#?}", frac: "\\frac{#?}{#?}", lim: "\\lim_{#? \\to #?}", sum: "\\sum_{#?}^{#?}", int: "\\int_{#?}^{#?}", Delta: "\\Delta", ds: "\\displaystyle", ang: "\\widehat{#?}", seg: "\\overline{#?}" };
         mf.addEventListener("input", () => { if (cur) change(mf.value, true); });
-        mf.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); closeEditor(e.shiftKey); } }, true);
+        mf.addEventListener("keydown", (e) => { // Espace dans un exposant ou un indice : on en sort ; « = » aussi (jamais dans un exposant)
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          if (e.key !== " " && e.key !== "=") return;
+          if (!inScript(mf)) return;
+          if (e.key === " ") { e.preventDefault(); e.stopPropagation(); }
+          for (let k = 0; k < 40 && inScript(mf); k++) mf.executeCommand("moveToNextChar");
+        }, true);
+        mf.addEventListener("keydown", (e) => { const ch = azertyChar(e); if (ch) { e.preventDefault(); e.stopPropagation(); typeInto(mf, ch); } }, true);
+        mf.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); closeEditor(e.shiftKey || (cur && onSheet(cur.tb.page))); } }, true);
       }
       cur.mf.value = latex;
       ed.visual.hidden = false; ed.code.hidden = true;
@@ -409,9 +473,10 @@
     const empty = !latexOf(tb).trim();
     if (empty) { textboxes = textboxes.filter((x) => x !== tb); if (selected === tb) selected = null; markDirty(); redraw(); }
     else {
-      paintBox(tb); boxEls.get(tb)?.classList.remove("editing"); redraw(); select(tb); alignChained(tb);
+      paintBox(tb); boxEls.get(tb)?.classList.remove("editing"); redraw(); select(tb); alignChained(tb); setTimeout(() => pushDown(tb), 250);
       if (next === true) setTimeout(() => { // Maj+Entrée : nouvelle formule juste en dessous (après que la précédente a pris sa vraie hauteur), même taille et même couleur
-        const h = Math.max(tb.y1 - tb.y0, tb.size * 1.6), nt = { ...tb, paras: [[]], y0: tb.y1 + 4, y1: tb.y1 + 4 + h, z: nextZ(), autow: true, math: true };
+        const h = Math.max(tb.y1 - tb.y0, tb.size * 1.6), fp = onSheet(tb.page) ? flowPlace(tb.page, tb.size) : null;
+        const nt = { ...tb, paras: [[]], page: fp ? fp.page : tb.page, x0: fp ? fp.x : tb.x0, x1: (fp ? fp.x : tb.x0) + (tb.x1 - tb.x0), y0: fp ? fp.y : tb.y1 + 4, y1: (fp ? fp.y : tb.y1 + 4) + h, z: nextZ(), autow: true, math: true };
         delete nt.svg; chainOf.set(nt, tb); textboxes.push(nt); selected = nt; markDirty(); redraw(); openEditor(nt, true);
       }, 180);
     }

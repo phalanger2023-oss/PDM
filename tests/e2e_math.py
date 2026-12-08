@@ -29,8 +29,8 @@ with sync_playwright() as p:
     assert pg.evaluate("textboxes[0].paras[0][0].t") == '\\ce{2H2 + O2 -> 2H2O}'
     assert pg.evaluate("!!document.querySelector('.tb.math .mathview svg')"), 'rendu chimie'
     # un gabarit en mode code
-    pg.click('#mathEd .me-cat:has-text("Algèbre")'); pg.click('#mathEd .me-chip:has-text("Racines")'); pg.wait_for_timeout(500)
-    assert 'sqrt' in pg.input_value('#mathEd .me-code')
+    pg.click('#mathEd .me-cat:has-text("Algèbre")'); pg.click('#mathEd .me-chip:has-text("Binôme")'); pg.wait_for_timeout(500)
+    assert 'binom' in pg.input_value('#mathEd .me-code')
     pg.fill('#mathEd .me-code', '\\ce{H2O} + \\frac{a}{b}'); pg.wait_for_timeout(600)
     # code invalide : message, pas de plantage
     pg.fill('#mathEd .me-code', '\\frac{a'); pg.wait_for_timeout(700)

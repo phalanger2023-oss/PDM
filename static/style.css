@@ -1247,3 +1247,10 @@ body.presenting .page { margin-left: auto; margin-right: auto; box-shadow: none;
 @keyframes dlgpop { from { opacity: 0; transform: translateY(8px) scale(.975); } }
 #mathEd:not([hidden]) { animation: dlgpop .2s cubic-bezier(.2, .8, .3, 1.02); }
 @media (prefers-reduced-motion: reduce) { .dlg-back, .dlg-back > *, #mathEd, #tocPop, .tool, .thumb { animation: none !important; transition: none !important; } }
+
+/* Feuilles à droite de leur page en lecture normale (réglage « Côte à côte ») */
+body.sheet-inline #viewer { display: grid; justify-content: center; align-items: start; gap: 22px; overflow-x: clip; }
+body.sheet-inline #viewer > .page { margin-left: 0; margin-right: 0; }
+
+#mathEd .me-chip sup, #mathEd .me-chip sub { font-size: .68em; line-height: 0; margin-left: 1px; }
+#mathEd .me-chip { min-width: 30px; }
