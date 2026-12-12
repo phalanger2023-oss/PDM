@@ -551,7 +551,7 @@ function onPagesRendered(initial) {
   if (initial) {
     const meta = loadMeta();
     buildThumbs();
-    meta.then(() => { refreshThumbLabels(); updatePager(); applyDocTools(docMeta.tools); if (typeof onSheetsMeta === "function") onSheetsMeta(); });
+    meta.then(() => { refreshThumbLabels(); if (typeof layoutThumbRows === "function") layoutThumbRows(); updatePager(); applyDocTools(docMeta.tools); if (typeof onSheetsMeta === "function") onSheetsMeta(); });
     closeFind();
     toggleThumbs(!!prefs.thumbs && innerWidth >= 900); // le panneau reste ouvert ou fermé comme vous l'aviez laissé
     restoreLastPage();

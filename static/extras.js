@@ -87,3 +87,30 @@
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pop) closeToc(); }, true);
 })();
+
+// ---- Légende des icônes : construite à partir des vrais boutons (jamais désynchronisée) et affichée dans l'aide ----
+(function () {
+  "use strict";
+  const SRC = ".toolbar .tool[title], .toolbar .seg[title], #thumbs .thumbtools .tbtn[title], #thumbs .thumbtools button[title], #optsPanel .tool[title]";
+  const short = (t) => String(t).split(/\s*[:(–—]\s*/)[0].trim();
+  function build() {
+    const help = document.getElementById("help"); if (!help) return;
+    let dl = help.querySelector("dl.legend"); if (dl) dl.remove();
+    dl = document.createElement("dl"); dl.className = "keys legend";
+    const head = document.createElement("dt"); head.className = "keyhead"; head.textContent = "Légende des icônes"; dl.appendChild(head);
+    const seen = new Set();
+    for (const el of document.querySelectorAll(SRC)) {
+      const use = el.querySelector("svg use"), title = el.getAttribute("title"); if (!use || !title || seen.has(title)) continue;
+      seen.add(title);
+      const dt = document.createElement("dt"), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      svg.setAttribute("class", "ic"); u.setAttribute("href", use.getAttribute("href")); svg.appendChild(u);
+      const nm = document.createElement("span"); nm.textContent = " " + short(el.getAttribute("aria-label") || title);
+      dt.append(svg, nm);
+      const dd = document.createElement("dd"); dd.textContent = title;
+      dl.append(dt, dd);
+    }
+    help.appendChild(dl);
+  }
+  document.getElementById("helpBtn")?.addEventListener("click", () => setTimeout(build, 0));
+  window.buildIconLegend = build;
+})();

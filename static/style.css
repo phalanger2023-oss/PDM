@@ -1254,3 +1254,25 @@ body.sheet-inline #viewer > .page { margin-left: 0; margin-right: 0; }
 
 #mathEd .me-chip sup, #mathEd .me-chip sub { font-size: .68em; line-height: 0; margin-left: 1px; }
 #mathEd .me-chip { min-width: 30px; }
+
+/* Panneau des pages : une feuille à côté de sa page */
+.thumbs.thumbs-rows { flex-direction: row; flex-wrap: wrap; align-content: flex-start; }
+.thumbs.thumbs-rows > .thumbhead, .thumbs.thumbs-rows > .thumbgap { flex: 0 0 100%; }
+.thumbs.thumbs-rows > .thumbgap.in-row { display: none; }
+.thumbs.thumbs-rows .thumbw { flex: 0 0 auto; box-sizing: border-box; }
+.thumbs.thumbs-rows .thumbw .thumb canvas { width: 100%; height: auto; }
+.thumbs.thumbs-rows .thumbw .thumb { padding: 4px 3px 2px; }
+.thumbs.thumbs-rows .thumbw.sheet { margin-left: 0; }
+.thumbs.thumbs-rows .thumbw { align-items: flex-start; }
+
+.keys.legend dt { display: flex; align-items: center; gap: 4px; white-space: normal; }
+.keys.legend dt .ic { width: 18px; height: 18px; flex: none; color: var(--accent); }
+
+/* Accueil : tous les aperçus de documents ont la même taille (un long titre ne grossit plus une carte) */
+:root { --card-w: 176px; }
+.grid { grid-template-columns: repeat(auto-fill, var(--card-w)); justify-content: start; }
+.card, .cardmain { min-width: 0; max-width: 100%; }
+.grid > .card { width: var(--card-w); }
+.recents-row .card { flex: 0 0 var(--card-w); width: var(--card-w); }
+.ct { min-width: 0; }
+@media (max-width: 520px) { :root { --card-w: 150px; } }

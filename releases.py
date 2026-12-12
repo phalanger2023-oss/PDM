@@ -8,6 +8,19 @@ Catégories : nouveautes, ameliorations, corrections. `date` : AAAA-MM-JJ (None 
 
 RELEASES = [
     {
+        "version": "1.9.1", "date": "2026-12-12",
+        "nouveautes": [
+            "Réglages → Édition → « Texte par défaut » : police, taille et couleur de départ des zones de texte. Ça ne remplace JAMAIS les réglages d'écriture déjà enregistrés dans chaque document : seuls les documents qui n'en ont pas encore s'en servent. Bouton « Prendre les réglages actuels » pour reprendre ceux de la barre de texte.",
+            "Zone de texte : Ctrl+Entrée fixe la largeur maximale à la largeur actuelle de la zone ; Maj+Entrée passe à la ligne sans changer la largeur (Entrée seule garde son comportement).",
+            "Aide : nouvelle « Légende des icônes », construite à partir des vrais boutons (barre du haut, panneau des pages, calques).",
+        ],
+        "ameliorations": [
+            "Feuilles parallèles : en lecture normale, la feuille s'affiche toujours à droite de sa page (même avec « Feuille seule »), et dans le panneau des pages (P) sa miniature est à côté de celle de sa page, plus en dessous.",
+            "Accueil : tous les aperçus de documents ont maintenant exactement la même taille (récents et grille) ; un titre très long ne grossit plus une carte.",
+        ],
+        "corrections": [],
+    },
+    {
         "version": "1.9.0", "date": "2026-12-07",
         "nouveautes": [
             "Formules sur une feuille : elles s'enchaînent comme une liste, sans avoir à les placer. M ou Entrée ouvre la suivante juste dessous (même départ à gauche) ; si une formule grandit, celles du dessous sont repoussées ; si la feuille est pleine, la suivante passe sur la feuille d'après.",

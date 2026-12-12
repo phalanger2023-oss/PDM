@@ -916,6 +916,12 @@ function buildBox(tb, idle = false) {
     dragHandle(box, tb, "move"); // un clic sélectionne toute la zone ; glisser la déplace (le texte s'édite par double-clic)
     ed.addEventListener("keydown", (e) => { // Entrée = saut de ligne simple (pas de <div> imbriqués)
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ed.blur(); return; } // on sort de la saisie, la zone reste sélectionnée
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { // Ctrl+Entrée : la largeur maximale devient la largeur actuelle de la zone (pas de saut de ligne)
+        e.preventDefault();
+        if (tb.autow) { fitBox(tb); tb.autow = false; box.classList.remove("autow"); box.style.width = (tb.x1 - tb.x0) * SCALE + "px"; if (!tb.native) markDirty(); }
+        return;
+      }
+      if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); document.execCommand("insertLineBreak"); return; } // Maj+Entrée : nouvelle ligne SANS toucher à la largeur maximale
       if (e.key === "Enter" && tb.autow) { tb.autow = false; box.classList.remove("autow"); } // Entrée : la largeur est figée
       if (e.key === "Enter") { e.preventDefault(); document.execCommand("insertLineBreak"); }
     });

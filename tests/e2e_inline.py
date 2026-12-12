@@ -22,5 +22,5 @@ with sync_playwright() as p:
     assert sh[1] > par[1] + 300 and abs(sh[2] - par[2]) < 3, r
     pg.evaluate("prefs.sheetMode = 'focus'; savePrefs(); applyPrefs()"); pg.wait_for_timeout(500)
     r2 = pg.evaluate("pages.map((p,i)=>{const b=p.div.getBoundingClientRect(); return [i+1, Math.round(b.left), Math.round(b.top)]})")
-    assert r2[2][2] > r2[1][2] + 300, r2  # réglage « Une feuille à la fois » : à la suite, comme avant
+    assert r2[2][1] > r2[1][1] + 300 and abs(r2[2][2] - r2[1][2]) < 3, r2  # même avec « Feuille seule » : la feuille reste à droite en lecture normale
     print('erreurs', errs); assert not errs; print('OK')

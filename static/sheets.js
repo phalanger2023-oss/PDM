@@ -28,9 +28,9 @@ async function setSheetBg(parent, bg) {
 }
 
 // ---------- Affichage ----------
-// Réglage « Côte à côte » hors vue feuille : à l'ouverture d'un document, chaque feuille s'affiche à droite de sa page (et non en dessous, à la suite des pages)
+// Hors vue feuille, chaque feuille s'affiche TOUJOURS à droite de sa page (et non en dessous, à la suite des pages) ; le réglage « Affichage d'une feuille » ne règle que l'ouverture de la vue feuille
 function layoutInlineSheets() {
-  const on = !sheetView && prefs.sheetMode === "side" && (docMeta.sheets || []).length > 0 && !document.body.classList.contains("phone") && innerWidth >= 900;
+  const on = !sheetView && (docMeta.sheets || []).length > 0 && !document.body.classList.contains("phone") && innerWidth >= 900;
   document.body.classList.toggle("sheet-inline", on);
   let row = 0;
   pages.forEach((p, i) => {
@@ -40,8 +40,25 @@ function layoutInlineSheets() {
     else { row++; p.div.style.gridRow = String(row); p.div.style.gridColumn = "1"; }
   });
 }
+// Panneau des pages (P) : la miniature d'une feuille se place à côté de celle de sa page, pas en dessous
+function layoutThumbRows() {
+  const box = document.getElementById("thumbs"); if (!box) return;
+  const ws = [...box.querySelectorAll(".thumbw")], on = (docMeta.sheets || []).length > 0 && !document.body.classList.contains("phone");
+  box.classList.toggle("thumbs-rows", on);
+  for (const w of ws) w.style.width = "";
+  box.querySelectorAll(".thumbgap").forEach((g) => g.classList.remove("in-row"));
+  if (!on) return;
+  for (const w of ws) {
+    const n = Number(w.dataset.n); if (isSheet(n)) continue;
+    const sh = sheetsOf(n); if (!sh.length) continue;
+    const pct = 100 / (1 + sh.length);
+    for (const m of [n, ...sh]) { const x = box.querySelector(`.thumbw[data-n="${m}"]`); if (x) x.style.width = pct + "%"; }
+    for (const m of [n, ...sh.slice(0, -1)]) box.querySelector(`.thumbgap[data-after="${m}"]`)?.classList.add("in-row"); // pas de « + » entre une page et sa feuille
+  }
+}
 function applySheetClasses() {
   layoutInlineSheets();
+  layoutThumbRows();
   document.body.classList.toggle("sheet-mode", !!sheetView);
   document.body.classList.toggle("sheet-focus", sheetView?.mode === "focus");
   document.body.classList.toggle("sheet-side", sheetView?.mode === "side");
