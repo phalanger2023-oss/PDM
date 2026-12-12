@@ -2488,11 +2488,19 @@ function saveDocTools() {
   docMeta.tools = collectDocTools();
   saveMeta();
 }
-const _baseTools = JSON.parse(JSON.stringify(collectDocTools()));
+const _builtinTools = JSON.parse(JSON.stringify(collectDocTools()));
+// Réglages de départ d'un document SANS réglages enregistrés : ceux d'origine, avec par-dessus le « texte par défaut » choisi dans Réglages (prefs.textDef).
+// Un document qui a déjà ses propres réglages (docMeta.tools) ne change jamais : ce défaut ne remplace rien de ce qui est enregistré.
+function baseTools() {
+  const b = JSON.parse(JSON.stringify(_builtinTools)), d = prefs.textDef;
+  if (d && typeof d === "object") for (const k of ["font", "size", "color", "align"]) if (d[k] !== undefined && d[k] !== null) b.text[k] = d[k];
+  return b;
+}
 function applyDocTools(t) {
-  if (!t) t = _baseTools; // un document sans réglages enregistrés repart des réglages d'origine
+  const base = baseTools();
+  if (!t) t = base; // un document sans réglages enregistrés repart des réglages d'origine (+ texte par défaut des Réglages)
   {
-    if (t.text) Object.assign(defaults, t.text);
+    Object.assign(defaults, t.text || base.text);
     if (t.shape) Object.assign(shapeDefaults, t.shape);
     if (t.draw) Object.assign(drawDefaults, t.draw);
     syncControls(selected || defaults);

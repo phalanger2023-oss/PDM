@@ -36,6 +36,17 @@
   bind("#mathDigitsSeg [data-mathdigits]", "mathdigits", "mathDigits");
   $s("mathSize").addEventListener("change", (e) => { prefs.mathSize = Math.min(Math.max(Number(e.target.value) || 18, 8), 72); savePrefs(); applyPrefs(); });
 
+  // ---- texte par défaut (ne remplace pas les réglages enregistrés dans chaque document) ----
+  (function () {
+    const f = $s("tdFont"), src = $s("fFont"); if (!f || !src) return;
+    f.innerHTML = src.innerHTML;
+    const cur = () => ({ font: f.value, size: Math.min(Math.max(Number($s("tdSize").value) || 14, 4), 200), color: $s("tdColor").value });
+    const save = (d) => { prefs.textDef = d; savePrefs(); applyPrefs(); if (typeof docMeta !== "undefined" && docMeta && !docMeta.tools && typeof applyDocTools === "function") applyDocTools(null); };
+    [f, $s("tdSize"), $s("tdColor")].forEach((el) => el.addEventListener("change", () => save({ ...(prefs.textDef || {}), ...cur() })));
+    $s("tdUse").addEventListener("click", () => { const d = typeof defaults !== "undefined" ? defaults : null; if (d) save({ font: d.font, size: d.size, color: d.color, align: d.align }); });
+    $s("tdReset").addEventListener("click", () => save(null));
+  })();
+
   const _apply = window.applyPrefs;
   window.applyPrefs = function () {
     _apply();
@@ -50,6 +61,10 @@
     on("#mathAlignSeg [data-mathalign]", "mathalign", prefs.mathAlign === "off" ? "off" : "on");
     on("#mathDigitsSeg [data-mathdigits]", "mathdigits", prefs.mathDigits === "off" ? "off" : "on");
     if (document.activeElement !== $s("mathSize")) $s("mathSize").value = prefs.mathSize || 18;
+    const td = prefs.textDef || {}, tf = $s("tdFont");
+    if (tf && document.activeElement !== tf) tf.value = td.font || "helv";
+    if (document.activeElement !== $s("tdSize")) $s("tdSize").value = td.size || 14;
+    if (document.activeElement !== $s("tdColor")) $s("tdColor").value = /^#[0-9a-f]{6}$/i.test(td.color || "") ? td.color : "#000000";
   };
 
   // Zoom à l'ouverture : « Largeur de la fenêtre » ajuste chaque document ouvert

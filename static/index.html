@@ -268,6 +268,15 @@
               <button class="seg-btn" data-zoomopen="fit">Largeur de la fenêtre</button>
             </div></div>
           <p class="sethint">Le zoom reste réglable à tout moment (Ctrl + molette, touche W pour ajuster à la largeur).</p>
+          <div class="prow"><span>Texte par défaut</span>
+            <div class="modes" id="textDefRow">
+              <select id="tdFont" title="Police par défaut"></select>
+              <input type="number" id="tdSize" min="4" max="200" step="1" title="Taille par défaut" style="width:64px">
+              <input type="color" id="tdColor" title="Couleur par défaut">
+              <button class="seg-btn" id="tdUse" title="Reprend la police, la taille, la couleur et l'alignement actuellement choisis dans la barre de texte">Prendre les réglages actuels</button>
+              <button class="seg-btn" id="tdReset" title="Revenir aux réglages d'origine">Réinitialiser</button>
+            </div></div>
+          <p class="sethint">Valable pour les documents qui n'ont pas encore leurs propres réglages d'écriture. Les documents déjà réglés gardent les leurs : ce choix ne les remplace jamais.</p>
           </div>
           <div class="setpane" data-pane="feuilles" hidden>
           <div class="prow"><span>Fond des nouvelles feuilles</span>
