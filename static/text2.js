@@ -106,9 +106,10 @@
     const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
     if (!ctrl) return;
     const run = (f) => { e.preventDefault(); f(); txChanged(); };
-    if (e.altKey && /^[0-3]$/.test(e.key)) run(() => cmd("formatBlock", e.key === "0" ? "p" : "h" + e.key));
-    else if (e.shiftKey && e.key === "7") run(() => cmd("insertOrderedList"));
-    else if (e.shiftKey && e.key === "8") run(() => cmd("insertUnorderedList"));
+    const dg = e.shiftKey && !e.altKey && window.PDMKeys ? PDMKeys.digit(e) : e.key; // Ctrl+Maj+7 / 8 : par la position de la touche (QWERTY : Maj+7 donne « & »)
+    if (e.altKey && /^[0-3]$/.test(e.key)) run(() => cmd("formatBlock", e.key === "0" ? "p" : "h" + e.key)); // (Ctrl+Alt = AltGr sur Windows : on ne prend pas les chiffres par leur position, pour ne pas bloquer @ # { [ |…)
+    else if (e.shiftKey && dg === "7") run(() => cmd("insertOrderedList"));
+    else if (e.shiftKey && dg === "8") run(() => cmd("insertUnorderedList"));
     else if (e.shiftKey && k === "l") run(() => cmd("justifyLeft"));
     else if (e.shiftKey && k === "e") run(() => cmd("justifyCenter"));
     else if (e.shiftKey && k === "r") run(() => cmd("justifyRight"));

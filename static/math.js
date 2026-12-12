@@ -252,12 +252,11 @@
   function syncStar() { if (!cur || !ed.star) return; const on = mine().includes(unwrapLines(currentLatex()).trim()); ed.star.textContent = on ? "★" : "☆"; ed.star.classList.toggle("on", on); }
 
   // ---------- chiffres sans Maj (clavier AZERTY) : la rangée des chiffres donne 1 2 3… sans Maj et & é " ' ( - è _ ç à avec Maj ----------
-  const AZ_ROW = { Digit1: "&", Digit2: "é", Digit3: '"', Digit4: "'", Digit5: "(", Digit6: "-", Digit7: "è", Digit8: "_", Digit9: "ç", Digit0: "à" };
   const keyDigit = (e) => { const c = /^(?:Digit|Numpad)([0-9])$/.exec(e.code || ""); return c ? c[1] : /^[0-9]$/.test(e.key) ? e.key : ""; };
   /** Renvoie le caractère à saisir à la place de la touche, ou null si on laisse faire le clavier. */
   function azertyChar(e) {
     if (prefs.mathDigits === "off" || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return null;
-    const sp = AZ_ROW[e.code]; if (!sp) return null;
+    const row = window.PDMKeys && PDMKeys.digitRow(); const sp = row && row[e.code]; if (!sp) return null; // clavier français ou belge ; QWERTY : les chiffres sont déjà là
     if (!e.shiftKey && e.key === sp) return e.code.slice(5);          // touche seule → le chiffre
     if (e.shiftKey && /^[0-9]$/.test(e.key)) return sp;               // Maj + touche → le caractère spécial
     return null;

@@ -13,6 +13,7 @@ RELEASES = [
             "Réglages → Édition → « Texte par défaut » : police, taille et couleur de départ des zones de texte. Ça ne remplace JAMAIS les réglages d'écriture déjà enregistrés dans chaque document : seuls les documents qui n'en ont pas encore s'en servent. Bouton « Prendre les réglages actuels » pour reprendre ceux de la barre de texte.",
             "Zone de texte : Ctrl+Entrée fixe la largeur maximale à la largeur actuelle de la zone ; Maj+Entrée passe à la ligne sans changer la largeur (Entrée seule garde son comportement).",
             "Compte DeepWell : PDM ne fonctionne plus qu'avec un compte DeepWell (la connexion locale est coupée dès que DeepWell est relié), et vos réglages (apparence, texte par défaut, formules récentes et gabarits…) sont rattachés à ce compte : vous les retrouvez sur n'importe quel appareil.",
+            "Clavier : PDM détecte tout seul votre disposition (français, belge ou autre) et s'y adapte : chiffres sans Maj dans l'éditeur de formules (y compris § et ! du clavier belge), touche « ? » de l'aide, Ctrl+Maj+7/8 pour les listes. Réglages → Clavier permet de forcer Automatique / Français / Belge / Autre.",
             "Aide : nouvelle « Légende des icônes », construite à partir des vrais boutons (barre du haut, panneau des pages, calques).",
         ],
         "ameliorations": [

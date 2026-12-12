@@ -7,6 +7,7 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <script src="/static/theme-init.js"></script>
   <script src="/static/userprefs.js"></script>
+  <script src="/static/keyboard.js"></script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body data-mode="select" data-view="home">
@@ -298,6 +299,13 @@
             <div class="modes" id="mathModeSeg">
               <button class="seg-btn" data-mathmode="visual">Visuel</button>
               <button class="seg-btn" data-mathmode="code">Code</button>
+            </div></div>
+          <div class="prow"><span>Clavier <small id="kbInfo" class="muted"></small></span>
+            <div class="modes" id="kbSeg">
+              <button class="seg-btn" data-kb="auto">Automatique</button>
+              <button class="seg-btn" data-kb="fr">Français</button>
+              <button class="seg-btn" data-kb="be">Belge</button>
+              <button class="seg-btn" data-kb="qwerty">Autre</button>
             </div></div>
           <div class="prow"><span>Chiffres sans Maj dans les formules (clavier AZERTY)</span>
             <div class="modes" id="mathDigitsSeg">

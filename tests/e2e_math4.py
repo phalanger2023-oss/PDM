@@ -8,7 +8,9 @@ KEY = """([code, key, shift]) => { const f = document.querySelector('#mathEd mat
   const ev = new KeyboardEvent('keydown', { code, key, shiftKey: shift, bubbles: true, composed: true, cancelable: true }); f.dispatchEvent(ev); return ev.defaultPrevented; }"""
 VAL = "document.querySelector('#mathEd math-field').value"
 with sync_playwright() as p:
-    b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1366, 'height': 800}); errs = []
+    b = p.chromium.launch(); ctx = b.new_context(viewport={'width': 1366, 'height': 800}); errs = []
+    ctx.add_init_script("Object.defineProperty(navigator, 'keyboard', { value: { getLayoutMap: async () => new Map([['KeyQ','a'],['KeyA','q'],['Digit6','-'],['Digit8','_']]) }, configurable: true });")  # clavier français
+    pg = ctx.new_page()
     pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
     pg.goto(B); pg.evaluate("localStorage.clear()"); fresh(); open_doc(pg)
     pg.mouse.move(300, 200); pg.keyboard.press('m'); pg.wait_for_selector('#mathEd math-field'); pg.wait_for_timeout(900)

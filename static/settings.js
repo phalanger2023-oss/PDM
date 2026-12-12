@@ -34,6 +34,7 @@
   bind("#mathModeSeg [data-mathmode]", "mathmode", "mathMode");
   bind("#mathAlignSeg [data-mathalign]", "mathalign", "mathAlign");
   bind("#mathDigitsSeg [data-mathdigits]", "mathdigits", "mathDigits");
+  bind("#kbSeg [data-kb]", "kb", "kbLayout");
   $s("mathSize").addEventListener("change", (e) => { prefs.mathSize = Math.min(Math.max(Number(e.target.value) || 18, 8), 72); savePrefs(); applyPrefs(); });
 
   // ---- texte par défaut (ne remplace pas les réglages enregistrés dans chaque document) ----
@@ -60,6 +61,8 @@
     on("#mathModeSeg [data-mathmode]", "mathmode", prefs.mathMode === "code" ? "code" : "visual");
     on("#mathAlignSeg [data-mathalign]", "mathalign", prefs.mathAlign === "off" ? "off" : "on");
     on("#mathDigitsSeg [data-mathdigits]", "mathdigits", prefs.mathDigits === "off" ? "off" : "on");
+    on("#kbSeg [data-kb]", "kb", ["fr", "be", "qwerty"].includes(prefs.kbLayout) ? prefs.kbLayout : "auto");
+    const ki = $s("kbInfo"); if (ki && window.PDMKeys) ki.textContent = prefs.kbLayout && prefs.kbLayout !== "auto" ? "— choisi : " + PDMKeys.label() : "— détecté : " + PDMKeys.label();
     if (document.activeElement !== $s("mathSize")) $s("mathSize").value = prefs.mathSize || 18;
     const td = prefs.textDef || {}, tf = $s("tdFont");
     if (tf && document.activeElement !== tf) tf.value = td.font || "helv";
@@ -79,7 +82,7 @@
   const isTyping = (t) => t && (t.isContentEditable || t.tagName === "TEXTAREA" || t.tagName === "SELECT" ||
     (t.tagName === "INPUT" && !["radio", "checkbox", "button", "range", "color", "file"].includes(t.type)) || !!t.closest?.("math-field, #mathEd"));
   window.addEventListener("keydown", (e) => {
-    const q = e.key === "?" || e.key === "," || e.code === "Comma" || (e.code === "Comma" && e.shiftKey && !e.ctrlKey && !e.altKey) || (e.code === "Slash" && e.shiftKey && !e.ctrlKey && !e.altKey);
+    const q = window.PDMKeys ? PDMKeys.isHelpKey(e) : (e.key === "?" || e.code === "Comma");
     if (!q || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     if (isTyping(e.target) || document.querySelector(".dlg-back")) return;
     if (typeof toggleHelp === "function") { e.preventDefault(); e.stopPropagation(); toggleHelp(); }
