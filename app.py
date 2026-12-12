@@ -145,8 +145,13 @@ def _dw_session():
     return None
 
 
+def _local_login_allowed():
+    """PDM ne fonctionne qu'avec un compte DeepWell dès que DeepWell est relié (la connexion locale ne sert qu'avant la liaison, ou si PDM_LOCAL_LOGIN=1)."""
+    return not deepwell_url() or os.environ.get("PDM_LOCAL_LOGIN") == "1"
+
+
 def _logged_in():
-    return (session.get("u") == AUTH_USER and session.get("v") == PW_VERSION) or bool(_dw_session())
+    return (session.get("u") == AUTH_USER and session.get("v") == PW_VERSION and _local_login_allowed()) or bool(_dw_session())
 
 
 # ---- Espaces : chaque compte DeepWell a ses propres documents. Le premier administrateur qui se connecte reprend les documents
@@ -751,7 +756,7 @@ def login_page():
     if AUTH_ENABLED and _logged_in():
         return redirect("/")
     dw = deepwell_url()
-    if dw and request.args.get("local") != "1":  # compte unique : on se connecte sur DeepWell, qui renvoie ici (/login?local=1 = connexion de secours)
+    if dw and not (request.args.get("local") == "1" and _local_login_allowed()):  # compte unique : on se connecte sur DeepWell, qui renvoie ici
         return redirect(f"{dw}/?pdm_return={quote(request.url_root, safe='')}")
     return send_from_directory("static", "login.html")
 
@@ -800,6 +805,8 @@ _SSO_SEEN = {}  # identifiants de jetons déjà utilisés
 def api_login():
     if not AUTH_ENABLED:
         return jsonify(ok=True)
+    if not _local_login_allowed():
+        return jsonify(error="Connectez-vous avec votre compte DeepWell."), 403
     ip = request.remote_addr or "?"
     if _too_many_fails(ip):
         return jsonify(error="Trop d'essais. Réessayez dans quelques minutes."), 429
@@ -815,6 +822,43 @@ def api_login():
     session["u"], session["v"] = AUTH_USER, PW_VERSION
     session.permanent = bool(data.get("remember"))  # « Rester connecté » : cookie durable ; sinon : jusqu'à la fermeture
     return jsonify(ok=True)
+
+
+# ---------- Réglages rattachés au compte DeepWell (thème, texte par défaut, formules récentes…) ----------
+_PREF_KEYS = {"prefs", "pdm.mathRecent", "pdm.mathMine"}
+
+
+def _prefs_file():
+    d = _dw_session()
+    uid = d["id"] if d else "local"
+    folder = ROOT_DOCS / ".userprefs"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / ((re.sub(r"[^A-Za-z0-9_-]", "", str(uid)) or "local") + ".json")
+
+
+@app.get("/api/userprefs")
+def userprefs_get():
+    try:
+        return jsonify(data=json.loads(_prefs_file().read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return jsonify(data=None)
+
+
+@app.put("/api/userprefs")
+def userprefs_put():
+    raw = (request.get_json(silent=True) or {}).get("data")
+    if not isinstance(raw, dict):
+        return jsonify(error="Format invalide"), 400
+    clean = {}
+    for k, v in raw.items():
+        if k in _PREF_KEYS and isinstance(v, str) and len(v) <= 60000:
+            try:
+                json.loads(v)
+            except ValueError:
+                continue
+            clean[k] = v
+    _prefs_file().write_text(json.dumps(clean, ensure_ascii=False), encoding="utf-8")
+    return jsonify(ok=True, keys=len(clean))
 
 
 @app.post("/api/logout")

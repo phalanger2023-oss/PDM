@@ -5,7 +5,7 @@ def fresh():
     urllib.request.urlopen(urllib.request.Request(B+'/api/docs/Test.pdf/project', method='DELETE'))
     import os, glob  # les réglages d'outils mémorisés par document ne doivent pas fuir d'un test à l'autre
     reset_notes()  # les notes de la console sont gardées côté serveur : on repart de zéro
-    for f in glob.glob(os.path.join(os.environ.get('DOCS_DIR', '/tmp/pdmdocs'), '.brouillons', 'Test.meta.json')): os.remove(f)
+    for f in glob.glob(os.path.join(os.environ.get('DOCS_DIR', '/tmp/pdmdocs'), '.brouillons', 'Test.meta.json')) + glob.glob(os.path.join(os.environ.get('DOCS_DIR', '/tmp/pdmdocs'), '.userprefs', '*.json')): os.remove(f)  # idem pour les réglages de compte
 
 def reset_notes():
     import urllib.request, json
