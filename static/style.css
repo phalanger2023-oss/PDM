@@ -1276,3 +1276,8 @@ body.sheet-inline #viewer > .page { margin-left: 0; margin-right: 0; }
 .recents-row .card { flex: 0 0 var(--card-w); width: var(--card-w); }
 .ct { min-width: 0; }
 @media (max-width: 520px) { :root { --card-w: 150px; } }
+
+.rel-link.unseen { color: var(--text); font-weight: 600; } .rel-dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #e03131; vertical-align: middle; }
+.rel-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; } .rel-spacer { flex: 1; }
+.rel-chip { background: none; border: 1px solid var(--border); color: var(--muted); font: inherit; font-size: .85em; padding: 2px 10px; border-radius: 999px; cursor: pointer; } .rel-chip:hover { background: var(--hover); color: var(--text); } .rel-chip.on { background: var(--hover); color: var(--text); font-weight: 600; }
+.rel-counts { color: var(--muted); font-size: .8em; margin-left: auto; }

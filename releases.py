@@ -8,12 +8,20 @@ Catégories : nouveautes, ameliorations, corrections. `date` : AAAA-MM-JJ (None 
 
 RELEASES = [
     {
+        "version": "1.9.2", "date": "2026-12-13",
+        "nouveautes": [
+            "Clavier : PDM détecte tout seul votre disposition (français, belge ou autre) et s'y adapte : chiffres sans Maj dans l'éditeur de formules (y compris § et ! du clavier belge), touche « ? » de l'aide, Ctrl+Maj+7/8 pour les listes. Réglages → Clavier permet de forcer Automatique / Français / Belge / Autre.",
+            "Notes de version : le lien en bas de l'accueil affiche la version et une pastille rouge quand il y a du nouveau depuis ta dernière visite. La fenêtre s'ouvre sur ce qui est nouveau, avec filtres (Nouveautés / Améliorations / Corrections), nombre d'entrées par version et « Tout déplier / replier ».",
+        ],
+        "ameliorations": [],
+        "corrections": [],
+    },
+    {
         "version": "1.9.1", "date": "2026-12-12",
         "nouveautes": [
             "Réglages → Édition → « Texte par défaut » : police, taille et couleur de départ des zones de texte. Ça ne remplace JAMAIS les réglages d'écriture déjà enregistrés dans chaque document : seuls les documents qui n'en ont pas encore s'en servent. Bouton « Prendre les réglages actuels » pour reprendre ceux de la barre de texte.",
             "Zone de texte : Ctrl+Entrée fixe la largeur maximale à la largeur actuelle de la zone ; Maj+Entrée passe à la ligne sans changer la largeur (Entrée seule garde son comportement).",
             "Compte DeepWell : PDM ne fonctionne plus qu'avec un compte DeepWell (la connexion locale est coupée dès que DeepWell est relié), et vos réglages (apparence, texte par défaut, formules récentes et gabarits…) sont rattachés à ce compte : vous les retrouvez sur n'importe quel appareil.",
-            "Clavier : PDM détecte tout seul votre disposition (français, belge ou autre) et s'y adapte : chiffres sans Maj dans l'éditeur de formules (y compris § et ! du clavier belge), touche « ? » de l'aide, Ctrl+Maj+7/8 pour les listes. Réglages → Clavier permet de forcer Automatique / Français / Belge / Autre.",
             "Aide : nouvelle « Légende des icônes », construite à partir des vrais boutons (barre du haut, panneau des pages, calques).",
         ],
         "ameliorations": [
