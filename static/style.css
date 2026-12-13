@@ -1281,3 +1281,6 @@ body.sheet-inline #viewer > .page { margin-left: 0; margin-right: 0; }
 .rel-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; } .rel-spacer { flex: 1; }
 .rel-chip { background: none; border: 1px solid var(--border); color: var(--muted); font: inherit; font-size: .85em; padding: 2px 10px; border-radius: 999px; cursor: pointer; } .rel-chip:hover { background: var(--hover); color: var(--text); } .rel-chip.on { background: var(--hover); color: var(--text); font-weight: 600; }
 .rel-counts { color: var(--muted); font-size: .8em; margin-left: auto; }
+
+.rel-search { width: 100%; max-width: 420px; margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg, #fff); color: inherit; font: inherit; box-sizing: border-box; }
+.rel-found { margin: 2px 0 8px; color: var(--muted); font-size: .85em; } .rel-list mark { background: #ffd54a66; color: inherit; border-radius: 3px; padding: 0 1px; }

@@ -32,9 +32,27 @@
     if (seen() === null) { markSeen(d.version); return; }
     if (seen() !== d.version) { btn.classList.add("unseen"); btn.append(mk("span", "rel-dot")); btn.title = "Nouveautés depuis ta dernière visite"; }
   }).catch(() => {});
-  let filter = "", list = [];
+  let filter = "", list = [], terms = [];
+  // Recherche : sans accent ni majuscule, tous les mots saisis doivent être présents dans l'entrée.
+  const strip = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const matches = (text) => { const n = strip(text); return terms.every((t) => n.includes(t)); };
+  const highlight = (text) => { // texte avec <mark> sur les mots cherchés, sans innerHTML ; index lettre par lettre pour tolérer les accents
+    if (!terms.length) return [document.createTextNode(text)];
+    let norm = ""; const map = [], chars = [...text];
+    chars.forEach((ch, i) => { const n = strip(ch); for (let k = 0; k < n.length; k++) { norm += n[k]; map.push(i); } });
+    const hit = new Array(chars.length).fill(false);
+    for (const t of terms) for (let at = norm.indexOf(t); at !== -1; at = norm.indexOf(t, at + 1)) for (let k = at; k < at + t.length; k++) hit[map[k]] = true;
+    const out = []; let cur = "", on = false;
+    const flush = () => { if (cur) out.push(on ? mk("mark", "", cur) : document.createTextNode(cur)); cur = ""; };
+    chars.forEach((ch, i) => { if (hit[i] !== on) { flush(); on = hit[i]; } cur += ch; }); flush();
+    return out;
+  };
+  const search = mk("input", "rel-search"); search.type = "search"; search.placeholder = "Rechercher un mot dans les notes de version…"; search.setAttribute("aria-label", "Rechercher dans les notes de version");
+  const info = mk("div", "rel-found");
   const bar = mk("div", "rel-filters"), wrap = mk("div", "rel-list");
-  body.append(bar, wrap);
+  body.append(search, bar, info, wrap);
+  search.addEventListener("input", () => { terms = strip(search.value).split(/\s+/).filter(Boolean); draw(); });
+  search.addEventListener("keydown", (e) => { if (e.key === "Escape" && search.value) { search.value = ""; terms = []; draw(); e.stopPropagation(); e.preventDefault(); } });
 
   const draw = () => {
     const seenIdx = list.findIndex((r) => r.version === seen());
@@ -43,12 +61,16 @@
     const all = mk("button", "rel-chip", "Tout déplier / replier"); all.type = "button";
     all.addEventListener("click", () => { const ds = [...wrap.querySelectorAll("details.rel")]; const open = ds.some((d) => !d.open); ds.forEach((d) => { d.open = open; }); });
     bar.replaceChildren(...chips, mk("span", "rel-spacer"), all);
+    let found = 0;
     const rows = list.map((rel, k) => {
-      const secs = SECTIONS.filter(([key]) => (rel[key] || []).length && (!filter || filter === key));
+      const headHit = terms.length && matches("Alpha " + rel.version + " " + fmt(rel.date)); // la version ou la date cherchée montre toute l'entrée
+      const items = (key) => (rel[key] || []).filter((t) => !terms.length || headHit || matches(t));
+      const secs = SECTIONS.filter(([key]) => items(key).length && (!filter || filter === key));
       if (!secs.length) return null;
-      const det = mk("details", "rel"); det.open = isNew(k) || !!filter;
+      found += secs.reduce((n, [key]) => n + items(key).length, 0);
+      const det = mk("details", "rel"); det.open = isNew(k) || !!filter || terms.length > 0;
       const sum = mk("summary", "rel-head");
-      sum.append(mk("h3", "", "Alpha " + rel.version));
+      { const h3 = mk("h3"); h3.append(...highlight("Alpha " + rel.version)); sum.append(h3); }
       if (k === 0) sum.append(mk("span", "rel-tag", "Dernière version"));
       else if (seenIdx > 0 && k < seenIdx) sum.append(mk("span", "rel-tag", "Nouveau"));
       if (rel.date) sum.append(mk("span", "rel-date", fmt(rel.date)));
@@ -56,18 +78,19 @@
       det.append(sum);
       for (const [key, label] of secs) {
         const blk = mk("div", "rel-block"); blk.append(mk("h4", "", label));
-        const ul = mk("ul"); rel[key].forEach((t) => ul.append(mk("li", "", t))); blk.append(ul); det.append(blk);
+        const ul = mk("ul"); items(key).forEach((t) => { const li = mk("li"); li.append(...highlight(t)); ul.append(li); }); blk.append(ul); det.append(blk);
       }
       return det;
     }).filter(Boolean);
-    wrap.replaceChildren(...(rows.length ? rows : [mk("p", "muted", "Aucune entrée de ce type.")]));
+    info.textContent = terms.length && found ? found + " entrée" + (found > 1 ? "s" : "") + " trouvée" + (found > 1 ? "s" : "") + " dans " + rows.length + " version" + (rows.length > 1 ? "s" : "") : "";
+    wrap.replaceChildren(...(rows.length ? rows : [mk("p", "muted", terms.length ? "Aucune entrée ne contient ces mots." : "Aucune entrée de ce type.")]));
   };
   async function load() {
     const r = await fetch("/api/releases");
     if (!r.ok) { wrap.textContent = "Impossible de charger les notes de version."; return; }
     const d = await r.json(); list = d.releases; current = d.version; draw();
   }
-  btn.addEventListener("click", async () => { filter = ""; await load(); dlg.showModal(); if (current) markSeen(current); });
+  btn.addEventListener("click", async () => { filter = ""; terms = []; search.value = ""; await load(); dlg.showModal(); if (current) markSeen(current); });
   document.getElementById("relClose").addEventListener("click", () => dlg.close());
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
 })();

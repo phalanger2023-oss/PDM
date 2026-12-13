@@ -19,4 +19,11 @@ with sync_playwright() as p:
     pg.click('#relDlg .rel-chip:has-text("Tout")'); assert pg.locator('#relDlg details.rel').count() == n_all
     assert pg.locator('#relBtn.unseen').count() == 0 and pg.evaluate("localStorage.getItem('pdm.seenVersion')") == pg.evaluate("fetch('/api/releases').then(r=>r.json()).then(d=>d.version)")
     pg.click('#relDlg .rel-chip:has-text("Tout déplier")'); pg.wait_for_timeout(100)
+    # recherche d'un mot (sans accent, majuscules ignorées), surlignage, effacement
+    pg.fill('#relDlg .rel-search', 'FORMULES'); pg.wait_for_timeout(250)
+    assert pg.locator('#relDlg .rel-list mark').count() >= 1 and 'trouvée' in pg.inner_text('#relDlg .rel-found')
+    for t in pg.locator('#relDlg .rel-list li').all_inner_texts(): assert 'formules' in t.lower(), t
+    pg.fill('#relDlg .rel-search', 'zzzzqq'); pg.wait_for_timeout(200); assert 'Aucune entrée' in pg.inner_text('#relDlg .rel-list')
+    pg.fill('#relDlg .rel-search', 'clavier belge'); pg.wait_for_timeout(200); assert pg.locator('#relDlg .rel-list mark').count() >= 2
+    pg.press('#relDlg .rel-search', 'Escape'); pg.wait_for_timeout(200); assert pg.locator('#relDlg details.rel').count() == n_all and pg.locator('#relDlg[open]').count() == 1
     print('erreurs', errs); assert not errs; print('OK'); br.close()
