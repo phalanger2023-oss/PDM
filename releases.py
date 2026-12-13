@@ -8,12 +8,20 @@ Catégories : nouveautes, ameliorations, corrections. `date` : AAAA-MM-JJ (None 
 
 RELEASES = [
     {
-        "version": "1.9.2", "date": "2026-12-13",
+        "version": "2.0.0", "date": "2026-12-13",
         "nouveautes": [
+            "PDM 2.0 : une nouvelle esthétique plus sobre et aérée (barre du haut fine, outils en pilules douces, fenêtres floutées et arrondies, petits mouvements discrets) et un éditeur de formules complet.",
+            "Formules mathématiques, physiques et chimiques (touche M ou bouton Σ) : saisie « Visuel » ou « Code » (Ctrl+E pour passer de l'une à l'autre), clavier de symboles, exposants et indices corrigés, formules récentes, gabarits personnels, enchaînement automatique des formules sur une feuille (Entrée ou Maj+Entrée ouvre la suivante).",
+            "Feuilles de développement liées à chaque page (blanches, à lignes ou à carreaux), affichées à droite de la page ou seules ; panneau des pages refait (sélection multiple, tourner, imprimer, dupliquer, réordonner par glisser-déposer, pages blanches).",
+            "Mode présentation (touche L) et sommaire du PDF (touche O) ; nouveau PDF vierge ; documents texte enrichis (saisie façon Markdown, rechercher/remplacer, formules).",
+            "Compte DeepWell : PDM fonctionne avec un compte DeepWell et vos réglages vous suivent sur tous vos appareils. Réglages → Édition → « Texte par défaut » ; Ctrl+Entrée / Maj+Entrée dans les zones de texte ; « Légende des icônes » dans l'Aide.",
             "Clavier : PDM détecte tout seul votre disposition (français, belge ou autre) et s'y adapte : chiffres sans Maj dans l'éditeur de formules (y compris § et ! du clavier belge), touche « ? » de l'aide, Ctrl+Maj+7/8 pour les listes. Réglages → Clavier permet de forcer Automatique / Français / Belge / Autre.",
             "Notes de version : le lien en bas de l'accueil affiche la version et une pastille rouge quand il y a du nouveau depuis ta dernière visite. La fenêtre s'ouvre sur ce qui est nouveau, avec filtres (Nouveautés / Améliorations / Corrections), nombre d'entrées par version et « Tout déplier / replier ».",
         ],
-        "ameliorations": [],
+        "ameliorations": [
+            "Accueil : tous les aperçus de documents ont la même taille ; section « Récents ».",
+            "Feuilles parallèles toujours à droite de leur page en lecture normale, miniature à côté de celle de sa page dans le panneau des pages.",
+        ],
         "corrections": [],
     },
     {
