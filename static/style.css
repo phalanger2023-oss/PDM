@@ -1284,3 +1284,8 @@ body.sheet-inline #viewer > .page { margin-left: 0; margin-right: 0; }
 
 .rel-search { width: 100%; max-width: 420px; margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg, #fff); color: inherit; font: inherit; box-sizing: border-box; }
 .rel-found { margin: 2px 0 8px; color: var(--muted); font-size: .85em; } .rel-list mark { background: #ffd54a66; color: inherit; border-radius: 3px; padding: 0 1px; }
+
+#quickBar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(760px, calc(100vw - 24px)); z-index: 60; background: var(--panel, var(--bg, #fff)); color: var(--text, inherit); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 30px #0004; padding: 10px 12px; }
+#quickBar[hidden] { display: none; } .qk-row { display: flex; gap: 6px; } .qk-row input { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg, #fff); color: inherit; font: inherit; font-size: 1.05em; }
+.qk-row button { border: 1px solid var(--border); background: var(--hover); color: inherit; border-radius: 8px; padding: 0 12px; cursor: pointer; font: inherit; } .qk-go { font-weight: 600; }
+.qk-msg { min-height: 1.2em; margin-top: 6px; font-size: .9em; color: #2f9e5b; } .qk-msg.err { color: #d44c47; } .qk-help { margin-top: 4px; font-size: .78em; color: var(--muted); }

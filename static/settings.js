@@ -4,7 +4,7 @@
   "use strict";
   const $s = (id) => document.getElementById(id);
   const LABELS = { select: "Sélection", highlight: "Surligner", draw: "Dessin", note: "Note", text: "Texte", shape: "Formes", erase: "Gomme", native: "Éditer PDF" };
-  const IDLABELS = { mathBtn: "Formule", undo: "Annuler", redo: "Rétablir", zoomOut: "Zoom −", zoomIn: "Zoom +", fitWidth: "Largeur", thumbsBtn: "Pages", findBtn: "Chercher" };
+  const IDLABELS = { mathBtn: "Formule", undo: "Annuler", redo: "Rétablir", zoomOut: "Zoom −", zoomIn: "Zoom +", fitWidth: "Largeur", thumbsBtn: "Pages", findBtn: "Chercher", quickBtn: "Saisie" };
 
   // Chaque outil de la barre du haut reçoit un libellé court (affiché si « Icônes + texte » est choisi)
   function tagLabels() {

@@ -19,6 +19,7 @@ import secrets
 import threading
 import time
 import zipfile
+import datetime
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -27,6 +28,7 @@ import pymupdf  # PyMuPDF : la bibliothèque qui lit et modifie les PDF
 from flask import Flask, Response, abort, g, has_request_context, jsonify, redirect, request, send_file, send_from_directory, session
 
 import pdfedit as pe
+import quick
 import textdocs
 from releases import RELEASES, VERSION  # moteur de texte riche et d'édition du contenu natif
 
@@ -1638,6 +1640,42 @@ def doc_download(name):
         d.close()
     return send_file(io.BytesIO(out), mimetype="application/pdf", as_attachment=True,
                      download_name=clean_name(payload.get("newName") or p.name))
+
+
+_QUICK_CACHE = {}
+
+
+@app.post("/api/docs/<name>/quick-locate")
+def quick_locate(name):
+    """Saisie rapide (journal de classe) : pour chaque {date, key}, la page et le cadre où écrire."""
+    p = doc_file(name)
+    if not p.exists():
+        return jsonify(error="Document introuvable"), 404
+    data = request.get_json(silent=True) or {}
+    items = data.get("items")
+    if not isinstance(items, list) or not items or len(items) > 40:
+        return jsonify(error="Demande invalide"), 400
+    sig = (str(p), p.stat().st_mtime_ns)
+    idx = _QUICK_CACHE.get(sig)
+    if idx is None:
+        doc = pymupdf.open(stream=p.read_bytes(), filetype="pdf")
+        try:
+            idx = quick.build_index(doc)
+        finally:
+            doc.close()
+        _QUICK_CACHE.clear()
+        _QUICK_CACHE[sig] = idx
+    out = []
+    for it in items:
+        try:
+            date = datetime.date.fromisoformat(str(it.get("date", "")))
+        except ValueError:
+            out.append({"ok": False, "error": "Date invalide"})
+            continue
+        key = it.get("key")
+        key = int(key) if isinstance(key, int) and not isinstance(key, bool) else str(key or "")[:12]
+        out.append(quick.locate(idx, date, key, bool(it.get("fallback"))))
+    return jsonify(results=out, days=len(idx))
 
 
 @app.get("/api/docs/<name>/content")
