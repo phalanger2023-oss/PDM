@@ -325,6 +325,85 @@ _GZ = {}  # (chemin, date, taille) -> version compressée des fichiers statiques
 _GZ_TYPES = ("text/", "application/javascript", "application/json", "image/svg+xml")
 
 
+# ---------- Statistiques envoyées à DeepWell (jamais de nom ni de contenu : un code court, le type d'action et un nombre) ----------
+_STAT_KEYS = ("highlights", "notes", "textboxes", "shapes", "natives", "nimages")
+_stat_lock = threading.Lock()
+_stat_last = {}  # code du document -> (instant du dernier envoi, minuteur d'envoi en attente, dernier nombre)
+
+
+def _stat_code(name):
+    """Code court et non réversible d'un document (sans la clé d'intégration, on ne peut pas le recalculer)."""
+    return hashlib.sha256((name + integration_key()).encode("utf-8")).hexdigest()[:12]
+
+
+def _stat_send(user_id, base, events):
+    import urllib.request
+    try:
+        req = urllib.request.Request(f"{base}/api/integration/pdm-stats", data=json.dumps({"user_id": user_id, "events": events}).encode(),
+                                     method="POST", headers={"X-PDM-Key": integration_key(), "X-DW": "1", "Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=4).read()
+    except Exception:
+        pass  # les statistiques ne doivent jamais gêner le travail
+
+
+def stat_event(kind, name, n=0):
+    """Envoie un événement à DeepWell en arrière-plan (rien si PDM n'est pas relié). Les enregistrements sont espacés de 2 minutes par document."""
+    try:
+        d, base = _dw_session(), deepwell_url()
+        if not d or not base:
+            return
+        uid, code = d["id"], _stat_code(name)
+        ev = {"kind": kind, "doc": code, "n": int(n)}
+        if kind != "save":
+            threading.Thread(target=_stat_send, args=(uid, base, [ev]), daemon=True).start()
+            return
+        now = time.time()
+        with _stat_lock:
+            last, timer, _ = _stat_last.get(code, (0, None, 0))
+            if now - last >= 120:
+                _stat_last[code] = (now, None, n)
+                threading.Thread(target=_stat_send, args=(uid, base, [ev]), daemon=True).start()
+            else:
+                if timer:
+                    timer.cancel()
+                t = threading.Timer(max(1.0, 120 - (now - last)), _stat_flush, args=(uid, base, code))
+                t.daemon = True
+                _stat_last[code] = (last, t, n)
+                t.start()
+    except Exception:
+        pass
+
+
+def _stat_flush(uid, base, code):
+    with _stat_lock:
+        last, _, n = _stat_last.get(code, (0, None, 0))
+        _stat_last[code] = (time.time(), None, n)
+    _stat_send(uid, base, [{"kind": "save", "doc": code, "n": int(n)}])
+
+
+@app.after_request
+def stats_hook(resp):
+    try:
+        if resp.status_code >= 300:
+            return resp
+        m, p = request.method, request.path
+        parts = p.strip("/").split("/")
+        if parts[:2] != ["api", "docs"]:
+            return resp
+        if m == "GET" and len(parts) == 4 and parts[3] == "project":
+            stat_event("open", parts[2])
+        elif m == "PUT" and len(parts) == 4 and parts[3] == "project":
+            st = (request.get_json(silent=True) or {}).get("state") or {}
+            stat_event("save", parts[2], sum(len(st[k]) for k in _STAT_KEYS if isinstance(st.get(k), list)))
+        elif m == "POST" and len(parts) == 4 and parts[3] == "download":
+            stat_event("download", parts[2])
+        elif m == "POST" and len(parts) == 2:
+            stat_event("add", (resp.get_json(silent=True) or {}).get("name") or "")
+    except Exception:
+        pass
+    return resp
+
+
 @app.after_request
 def compress_and_cache(resp):
     p = request.path

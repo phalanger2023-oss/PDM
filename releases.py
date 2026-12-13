@@ -19,6 +19,7 @@ RELEASES = [
             "Notes de version : le lien en bas de l'accueil affiche la version et une pastille rouge quand il y a du nouveau depuis ta dernière visite. La fenêtre s'ouvre sur ce qui est nouveau, avec filtres (Nouveautés / Améliorations / Corrections), nombre d'entrées par version et « Tout déplier / replier ».",
         ],
         "ameliorations": [
+            "Statistiques pour DeepWell : PDM lui envoie le nombre de documents ouverts, ajoutés, téléchargés et annotés. Seul un code court non réversible, le type d'action et un nombre sont transmis : jamais le nom ni le contenu d'un document.",
             "Accueil : tous les aperçus de documents ont la même taille ; section « Récents ».",
             "Feuilles parallèles toujours à droite de leur page en lecture normale, miniature à côté de celle de sa page dans le panneau des pages.",
         ],
