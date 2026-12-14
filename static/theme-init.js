@@ -26,9 +26,21 @@ function isDarkNow(theme) {
   return theme === "dark" || theme === "black" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
 }
 
+// Mode Noël : « on » toujours, « calm » sans neige, « auto » du 1er décembre au 6 janvier, « off » jamais
+function xmasState(mode) {
+  const m = mode || "auto";
+  if (m === "off") return null;
+  if (m === "on") return "snow";
+  if (m === "calm") return "calm";
+  const d = new Date(), month = d.getMonth() + 1;
+  return month === 12 || (month === 1 && d.getDate() <= 6) ? "snow" : null;
+}
+
 // Applique les préférences (theme, palette, accent, bg, surface) à la page
 function applyAppearance(p) {
   const root = document.documentElement;
+  const xmas = xmasState(p.xmas);
+  if (xmas) root.dataset.xmas = xmas; else delete root.dataset.xmas;
   const theme = ["light", "dark", "black"].includes(p.theme) ? p.theme : "auto";
   if (theme === "auto") delete root.dataset.theme; else root.dataset.theme = theme;
   const dark = isDarkNow(theme);
@@ -49,6 +61,7 @@ function applyAppearance(p) {
   // Accent : celui choisi, sinon la couleur du texte de la palette (monochrome, comme Notion)
   let accent = null;
   if (isHex(p.accent)) accent = p.accent;
+  else if (xmas) accent = "#cf3b31";   // rouge de Noël tant qu'aucun accent n'est choisi
   else if (key !== "notion") accent = base.text;
   set("--accent", accent);
   set("--accent-contrast", accent ? contrastOn(accent) : null);

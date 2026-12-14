@@ -28,6 +28,7 @@
   const bind = (selector, attr, key, after) => document.querySelectorAll(selector).forEach((b) =>
     b.addEventListener("click", () => { let v = b.dataset[attr]; if (key === "labels") v = Number(v); prefs[key] = v; savePrefs(); applyPrefs(); if (after) after(); }));
   bind("#labelsSeg [data-labels]", "labels", "labels", () => { if (typeof setTopbarH === "function") setTimeout(setTopbarH, 50); });
+  bind("#xmasSeg [data-xmas]", "xmas", "xmas");
   bind("#zoomOpenSeg [data-zoomopen]", "zoomopen", "zoomOpen");
   bind("#sheetBgSeg [data-sheetbg]", "sheetbg", "sheetBg");
   bind("#sheetModeSeg [data-sheetmode]", "sheetmode", "sheetMode");
