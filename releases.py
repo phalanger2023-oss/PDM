@@ -31,6 +31,7 @@ RELEASES = [
             "Feuilles parallèles toujours à droite de leur page en lecture normale, miniature à côté de celle de sa page dans le panneau des pages.",
         ],
         "corrections": [
+            "Zoom fort ou feuilles parallèles sur un PDF mélangé (pages portrait et paysage) : toutes les pages restent centrées sur le même axe et la vue s'ouvre au milieu, au lieu de coller au bord gauche.",
             "Saisie rapide : « DC étude » (jeudi, vendredi) s'appelle « étude », comme le mercredi (tableau /rempli, /étude et saisie par code).",
             "Pages paysage : à l'ouverture, la page la plus large tient à l'écran (même avec le panneau des pages) et reste centrée, sans défilement de côté.",
             "Mode « Éditer le PDF » plus fiable : l'analyse du PDF est réessayée en cas d'échec passager (avant, le mode restait vide jusqu'au rechargement et pouvait faire perdre les modifications du brouillon), et elle est gardée en mémoire côté serveur pour les gros documents.",

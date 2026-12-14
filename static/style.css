@@ -1250,7 +1250,7 @@ body.presenting .page { margin-left: auto; margin-right: auto; box-shadow: none;
 
 /* Feuilles rangées derrière leur page, un peu vers la droite et en transparence (lecture normale) */
 body.sheet-inline #viewer { display: grid; justify-content: center; align-items: start; gap: 22px; overflow-x: clip; }
-body.sheet-inline #viewer > .page { margin-left: 0; margin-right: 0; position: relative; z-index: 1; }
+body.sheet-inline #viewer > .page { margin-left: 0; margin-right: 0; justify-self: center; position: relative; z-index: 1; }
 body.sheet-inline #viewer > .page.sh-peek { z-index: 0; opacity: .5; filter: grayscale(.6) brightness(.96); cursor: pointer; transform: translate(calc(var(--k, 1) * 38px), calc(var(--k, 1) * 12px)); transition: opacity .2s ease, transform .2s ease; }
 body.sheet-inline #viewer > .page.sh-peek:hover { opacity: .85; transform: translate(calc(var(--k, 1) * 50px), calc(var(--k, 1) * 12px)); }
 body.sheet-inline #viewer > .page.sh-peek * { pointer-events: none; }

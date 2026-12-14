@@ -474,7 +474,7 @@ async function renderPages(initial = false) {
     if (n % 25 === 0) { setProgress(n, total); await new Promise((r) => setTimeout(r, 0)); }
   }
   redraw();
-  window.scrollTo(0, ratio * Math.max(0, document.documentElement.scrollHeight - innerHeight));
+  window.scrollTo(window.scrollX < 2 ? centerScrollX() : window.scrollX, ratio * Math.max(0, document.documentElement.scrollHeight - innerHeight)); // zoomé : on ouvre au milieu, là où toutes les pages (portrait ou paysage) sont centrées
   renderDepth--;
   loading = loadingBeforeRender;
   setProgress(0);
@@ -487,7 +487,11 @@ async function renderPages(initial = false) {
 
 /** Changement d'échelle SUR PLACE : on redimensionne les pages existantes (l'ancienne image reste affichée, un peu floue) et on dessine
  *  l'image nette en arrière-plan, puis on l'échange. Rien n'est vidé ni reconstruit : pas de page blanche, pas de rechargement. */
+// Les pages sont centrées sur un même axe : en zoom fort, la vue doit rester sur cet axe (et pas retomber sur le bord gauche de la page la plus large)
+function viewCenterX() { return ((parseFloat(getComputedStyle(viewer).marginLeft) || 0) + innerWidth) / 2; }
+function centerScrollX() { const v = viewer.getBoundingClientRect(); return Math.max(0, window.scrollX + v.left + v.width / 2 - viewCenterX()); }
 function rezoomInPlace() {
+  const xr = (window.scrollX + viewCenterX()) / Math.max(1, document.documentElement.scrollWidth);
   const token = ++renderToken;
   teardownPages();
   const ratio = window.scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight);
@@ -502,7 +506,7 @@ function rezoomInPlace() {
     p.textLayer.replaceChildren(); p.textState = "empty";
   }
   redraw();
-  window.scrollTo(0, ratio * Math.max(0, document.documentElement.scrollHeight - innerHeight));
+  window.scrollTo(Math.max(0, xr * document.documentElement.scrollWidth - viewCenterX()), ratio * Math.max(0, document.documentElement.scrollHeight - innerHeight));
   updateVisible();
   textReady = backgroundText(token);
 }
