@@ -15,4 +15,5 @@ with sync_playwright() as p:
     assert abs(c[1] - c[0]) < 30, 'pas centré à l’écran'
     pg.click('#zoomIn'); pg.wait_for_timeout(1500); c = pg.evaluate(JS); print('+', [round(x) for x in c])
     assert all(abs(x - c[1]) < 2 for x in c[1:])
+    pg.evaluate("setZoom(1.5)"); pg.wait_for_timeout(600)  # le zoom est un réglage mémorisé : on le remet pour les autres tests
     print("OK")
