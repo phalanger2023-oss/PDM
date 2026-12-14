@@ -9,11 +9,11 @@ def idx(tmp_path):
     d = pymupdf.open(str(p)); i = quick.build_index(d); d.close(); return i
 
 
-def test_double_period_is_one_box(tmp_path):
+def test_double_period_has_one_zone_per_hour(tmp_path):
     i = idx(tmp_path)
     r = quick.locate(i, dt.date(2026, 12, 14), "math")
     assert r["ok"] and r["rows"] == [1, 2] and r["page"] == 1
-    assert r["rect"][3] - r["rect"][1] > 45 and r["rect"][0] >= 322
+    assert len(r["row_rects"]) == 2 and r["row_rects"][1][1] > r["row_rects"][0][3] and r["row_rects"][0][0] >= 322
 
 
 def test_second_day_and_number_key(tmp_path):
@@ -46,14 +46,21 @@ def test_parse_line():
     assert quick.parse_line("32/13 FR x", today)[1].startswith("Date non comprise")
 
 
-def test_add_to_state_merges_same_line(tmp_path):
+def test_same_course_again_goes_to_second_hour(tmp_path):
     i = idx(tmp_path)
-    r = quick.locate(i, dt.date(2026, 12, 14), "MATH")
+    r = quick.locate(i, dt.date(2026, 12, 14), "MATH")  # 2 heures
     st = {"textboxes": [], "shapes": []}
-    quick.add_to_state(st, r, "test"); quick.add_to_state(st, r, "exercices")
-    assert len(st["textboxes"]) == 1 and st["textboxes"][0]["paras"][0] == [{"t": "test"}, {"t": " ; exercices"}]
-    quick.add_to_state(st, quick.locate(i, dt.date(2026, 12, 15), "EN"), "idioms")
-    assert len(st["textboxes"]) == 2 and st["textboxes"][1]["z"] > st["textboxes"][0]["z"]
+    assert quick.add_to_state(st, r, "test") == 0 and quick.add_to_state(st, r, "exercices") == 1
+    assert len(st["textboxes"]) == 2 and st["textboxes"][1]["y0"] > st["textboxes"][0]["y0"]
+    assert quick.add_to_state(st, r, "encore") == 1 and len(st["textboxes"]) == 2  # plus de place : à la suite
+    assert st["textboxes"][1]["paras"][0] == [{"t": "exercices"}, {"t": " ; encore"}]
+    assert quick.add_to_state(st, r, "x", only_free=True) is None  # répétition : rien à faire
+    one = quick.locate(i, dt.date(2026, 12, 14), "EN")  # 1 heure
+    st2 = {"textboxes": []}
+    assert quick.add_to_state(st2, one, "a") == 0 and quick.add_to_state(st2, one, "b", only_free=True) is None
+    assert quick.add_to_state(st2, one, "b") == 0 and st2["textboxes"][0]["paras"][0] == [{"t": "a"}, {"t": " ; b"}]
+    quick.add_to_state(st2, quick.locate(i, dt.date(2026, 12, 15), "EN"), "idioms")
+    assert len(st2["textboxes"]) == 2 and st2["textboxes"][1]["z"] > st2["textboxes"][0]["z"]
 
 
 def test_tolerant_code_names(tmp_path):

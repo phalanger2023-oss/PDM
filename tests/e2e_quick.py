@@ -25,12 +25,29 @@ with sync_playwright() as p:
     assert 'révolution' in ' '.join(t['t'] for t in tbs)
     assert pg.input_value('#quickInput') == ''
     # même ligne : le texte s'ajoute à la zone existante
+    # même cours le même jour : 2e heure (nouvelle zone, plus bas) ; un 3e ajout se met à la suite
     pg.fill('#quickInput', '14/12/2026 MATH exercices p.12'); pg.keyboard.press('Enter'); pg.wait_for_timeout(500)
-    assert pg.evaluate("textboxes.length") == 3 and 'exercices p.12' in pg.evaluate("textboxes.map(t=>t.paras.map(p=>p.map(r=>r.t).join('')).join('|')).join('#')")
+    tb = pg.evaluate("textboxes.map(t=>({y:t.y0,t:t.paras.map(p=>p.map(r=>r.t).join('')).join('|')}))")
+    assert len(tb) == 4, tb
+    m1 = [t for t in tb if 'test chapitre' in t['t']][0]; m2 = [t for t in tb if 'exercices p.12' in t['t']][0]
+    assert m2['y'] > m1['y'] + 20 and 'exercices p.12' not in m1['t'], tb
+    assert 'MATH' in pg.inner_text('.qk-feed') and '2e heure' in pg.inner_text('.qk-feed')
+    pg.fill('#quickInput', '14/12/2026 MATH encore'); pg.keyboard.press('Enter'); pg.wait_for_timeout(500)
+    assert pg.evaluate("textboxes.length") == 4 and 'encore' in pg.evaluate("textboxes.map(t=>t.paras.map(p=>p.map(r=>r.t).join('')).join('|')).join('#')")
+    # Entrée sur champ vide : recopie le dernier texte sur la 2e heure (cours de 2 h), rien pour un cours d'une heure
+    pg.fill('#quickInput', '15/12/2026 GEO les ressources'); pg.keyboard.press('Enter'); pg.wait_for_timeout(500)
+    n0 = pg.evaluate("textboxes.length"); assert 'Entrée' in pg.inner_text('.qk-feed')
+    pg.fill('#quickInput', ''); pg.keyboard.press('Enter'); pg.wait_for_timeout(500)
+    assert pg.evaluate("textboxes.length") == n0 + 1 and '2e heure' in pg.inner_text('.qk-feed')
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(400); assert pg.evaluate("textboxes.length") == n0 + 1  # plus rien à recopier
+    pg.fill('#quickInput', '15/12/2026 EN idioms'); pg.keyboard.press('Enter'); pg.wait_for_timeout(500)
+    n1 = pg.evaluate("textboxes.length"); pg.keyboard.press('Enter'); pg.wait_for_timeout(400)
+    assert pg.evaluate("textboxes.length") == n1 and 'une heure' in pg.inner_text('.qk-feed')
     # code inconnu : message d'erreur avec les codes du jour, rien d'ajouté
+    nn = pg.evaluate('textboxes.length')
     pg.fill('#quickInput', '14/12/2026 P90 truc'); pg.keyboard.press('Enter'); pg.wait_for_timeout(500)
-    msg = pg.inner_text('.qk-msg'); assert 'P90' in msg and 'MATH' in msg, msg
-    assert pg.evaluate("textboxes.length") == 3
+    msg = pg.inner_text('.qk-feed'); assert 'P90' in msg and 'MATH' in msg, msg
+    assert pg.evaluate("textboxes.length") == nn
     # annuler
     pg.click('.qk-undo'); pg.wait_for_timeout(500)
     assert not errs, errs
@@ -49,18 +66,18 @@ with sync_playwright() as p:
     assert pg.is_visible('#quickBtn') and pg.is_enabled('#quickBtn')
     pg.keyboard.press('Alt+j'); pg.wait_for_selector('#quickInput', state='visible')
     pg.fill('#quickInput', '15/12/2026 SCS gestes sociaux ; 16/12/2026 FR connecteurs')
-    pg.keyboard.press('Enter'); pg.wait_for_selector('.qk-msg:has-text("dans Journal")', timeout=5000)
-    assert 'SCS' in pg.inner_text('.qk-msg')
+    pg.keyboard.press('Enter'); pg.wait_for_selector('.qk-feed .qk-chip.ok', timeout=5000)
+    assert 'SCS' in pg.inner_text('.qk-feed')
     pj = json.load(urllib.request.urlopen(B + '/api/docs/Journal.pdf/project'))['project']['state']['textboxes']
     texts = ' '.join(r['t'] for t in pj for pa in t['paras'] for r in pa)
     assert 'gestes sociaux' in texts and 'connecteurs' in texts, pj
     n = len(pj)
     pg.fill('#quickInput', '15/12/2026 P90 truc'); pg.keyboard.press('Enter'); pg.wait_for_timeout(600)
-    assert 'P90' in pg.inner_text('.qk-msg')
+    assert 'P90' in pg.inner_text('.qk-feed')
     assert len(json.load(urllib.request.urlopen(B + '/api/docs/Journal.pdf/project'))['project']['state']['textboxes']) == n
     assert pg.inner_text('.qk-jname') == 'Journal'
     import shutil; shutil.copy(os.path.join(D, 'Journal.pdf'), os.path.join(D, 'JDC 2.pdf'))
-    pg.click('.qk-x'); pg.keyboard.press('Alt+j'); pg.click('.qk-chg')
+    pg.click('.qk-x'); pg.keyboard.press('Alt+j'); pg.click('.qk-jbtn')
     opts = pg.locator('.qk-sel option').all_inner_texts(); assert 'JDC 2' in opts and 'Journal' in opts, opts
     pg.select_option('.qk-sel', 'JDC 2.pdf'); pg.wait_for_selector('.qk-jname:has-text("JDC 2")', timeout=5000)
     assert json.load(urllib.request.urlopen(B + '/api/journal'))['doc'] == 'JDC 2.pdf'

@@ -186,8 +186,9 @@ def locate(idx, date, key, fallback=False):
     top = y_first - pitch / 2 + 3
     if first_line:  # on aligne le texte sur la ligne du code (même hauteur)
         top = first_line[0][1] - 1.5
-    rect = [round(x0, 1), round(top, 1), round(x1, 1), round(max(y_last + pitch / 2 - 3, top + 16), 1)]
-    return {"ok": True, "page": day["page"], "rect": rect, "date": date.isoformat(), "rows": rows, "existing": existing}
+    # une zone par période : le texte s'écrit sur la première, et peut être répété sur les suivantes (cours de 2 heures)
+    row_rects = [[round(x0, 1), round(top + k * pitch, 1), round(x1, 1), round(top + k * pitch + pitch - 3, 1)] for k in range(len(rows))]
+    return {"ok": True, "page": day["page"], "rect": row_rects[0], "row_rects": row_rects, "date": date.isoformat(), "rows": rows, "existing": existing}
 
 
 # ---------- Ligne tapée -> éléments à écrire (même syntaxe que static/quick.js) ----------
@@ -247,15 +248,39 @@ def new_textbox(res, text, z):
             "align": 0, "fill": None, "border": False, "lh": 1.2, "z": z, "autow": False}
 
 
-def add_to_state(state, res, text):
-    """Ajoute le texte au brouillon : à la suite de la zone de la même ligne si elle existe, sinon nouvelle zone."""
+def _box_at(state, page, rect):
+    for t in state.get("textboxes", []):
+        if t.get("page") == page and not t.get("native") and abs(t.get("y0", -99) - rect[1]) < 6 and abs(t.get("x0", -99) - rect[0]) <= 6:
+            return t
+    return None
+
+
+def free_row(state, res):
+    """Première période du cours où rien n'est encore écrit (None si toutes sont prises)."""
+    for k, r in enumerate(res["row_rects"]):
+        if _box_at(state, res["page"], r) is None:
+            return k
+    return None
+
+
+def add_to_state(state, res, text, row=None, only_free=False):
+    """Écrit le texte dans le brouillon et renvoie le numéro de période utilisé (0 = première heure du cours).
+    Un cours déjà rempli ce jour-là passe à sa période suivante (cours de 2 heures) ; s'il n'y en a plus, le texte
+    s'ajoute à la suite du dernier (ou rien du tout avec `only_free`, pour la répétition)."""
     tbs = state.setdefault("textboxes", [])
-    x0, y0 = res["rect"][0], res["rect"][1]
-    for t in tbs:
-        if t.get("page") == res["page"] and not t.get("native") and abs(t.get("y0", -99) - y0) < 6 and abs(t.get("x0", -99) - x0) <= 6:
-            last = t["paras"][-1]
-            base = "".join(r.get("t", "") for r in last)
-            last.append({"t": (" ; " if base else "") + text})
-            return
+    if row is None:
+        row = free_row(state, res)
+        if row is None:
+            if only_free:
+                return None
+            row = len(res["row_rects"]) - 1
+    rect = res["row_rects"][row]
+    t = _box_at(state, res["page"], rect)
+    if t is not None:
+        last = t["paras"][-1]
+        base = "".join(r.get("t", "") for r in last)
+        last.append({"t": (" ; " if base else "") + text})
+        return row
     z = max([0] + [float(t.get("z") or 0) for t in tbs] + [float(t.get("z") or 0) for t in state.get("shapes", [])]) + 1
-    tbs.append(new_textbox(res, text, z))
+    tbs.append(new_textbox({**res, "rect": rect}, text, z))
+    return row

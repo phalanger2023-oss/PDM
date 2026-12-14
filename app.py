@@ -1726,8 +1726,9 @@ def integration_journal():
     return (jsonify(info), 200) if info else (jsonify(error="Document introuvable"), 404)
 
 
-def run_quick(line, today_s, doc=None):
-    """Saisie rapide sans ouvrir le document : écrit directement dans son brouillon."""
+def run_quick(line, today_s, doc=None, repeat=None):
+    """Saisie rapide sans ouvrir le document : écrit directement dans son brouillon.
+    `repeat` : [{date, key, text, done}] = recopier le texte sur la période suivante des cours de plusieurs heures."""
     try:
         today = datetime.date.fromisoformat(str(today_s))
     except ValueError:
@@ -1737,30 +1738,45 @@ def run_quick(line, today_s, doc=None):
     name = doc or journal_doc()
     if not name or not doc_file(name).exists():
         return {"error": "Aucun journal de classe trouvé dans PDM : ouvre-le une fois et utilise la saisie rapide (Alt+J), ou donne-lui un nom contenant « JDC » ou « journal »."}, 404
-    items, err = quick.parse_line(line, today)
+    if repeat is not None:
+        items = []
+        for r in repeat[:40]:
+            try:
+                items.append({"date": datetime.date.fromisoformat(str(r.get("date"))), "key": r.get("key"), "text": str(r.get("text", ""))[:500], "fallback": False, "row": None, "only_free": True})
+            except (ValueError, TypeError):
+                continue
+        err = None
+    else:
+        items, err = quick.parse_line(line, today)
+        for it in items:
+            it["row"] = None
     if err:
         return {"error": err}, 400
     idx = _journal_index(doc_file(name))
-    ok, bad = [], []
+    ok, bad, placed = [], [], []
     with _PROJ_LOCK:
         cur = read_project(name)
         state = cur["state"] if cur and isinstance(cur.get("state"), dict) else {"highlights": [], "lastPage": 1, "natives": [], "nimages": [], "notes": [], "shapes": [], "textboxes": []}
         for it in items:
-            res = quick.locate(idx, it["date"], it["key"], it["fallback"])
+            key = it["key"] if isinstance(it["key"], int) else str(it["key"])[:12]
+            res = quick.locate(idx, it["date"], key, it["fallback"])
             if not res["ok"]:
                 bad.append(res["error"] + (" — codes ce jour : " + ", ".join(res["codes"]) if res.get("codes") else ""))
                 continue
-            quick.add_to_state(state, res, it["text"])
+            used = quick.add_to_state(state, res, it["text"], None, it.get("only_free", False))
+            if used is None:
+                continue  # cours d'une heure (ou déjà recopié partout) : rien à répéter
             ok.append("%s/%s %s" % (res["date"][8:10], res["date"][5:7], str(it["key"]).upper()))
+            placed.append({"date": res["date"], "key": key, "text": it["text"], "rows": len(res["row_rects"]), "done": used + 1})
         if ok:
             write_json_atomic(project_file(name), {"rev": (int(cur.get("rev", 0)) if cur else 0) + 1, "saved": time.time(), "state": state})
-    return {"ok": ok, "errors": bad, "doc": name}, 200
+    return {"ok": ok, "errors": bad, "doc": name, "placed": placed}, 200
 
 
 @app.post("/api/quick")
 def quick_api():
     d = request.get_json(silent=True) or {}
-    out, code = run_quick(d.get("line", ""), d.get("today"), d.get("doc"))
+    out, code = run_quick(d.get("line", ""), d.get("today"), d.get("doc"), d.get("repeat") if isinstance(d.get("repeat"), list) else None)
     return jsonify(out), code
 
 
@@ -1770,7 +1786,7 @@ def integration_quick():
     d = request.get_json(silent=True) or {}
     if d.get("user_id"):
         g.docs_dir = space_for(d.get("user_id"), d.get("user_role"))
-    out, code = run_quick(d.get("line", ""), d.get("today"), None)
+    out, code = run_quick(d.get("line", ""), d.get("today"), None, d.get("repeat") if isinstance(d.get("repeat"), list) else None)
     return jsonify(out), code
 
 
