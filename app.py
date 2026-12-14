@@ -312,7 +312,8 @@ def require_login():
         if origin and urlparse(origin).netloc != request.host:
             abort(403)
     p = request.path
-    if p in ("/api/integration/ping", "/api/integration/docs", "/api/integration/logo", "/api/integration/link", "/api/integration/credits"):  # DeepWell (de serveur à serveur) : clé secrète au lieu du cookie
+    if p in ("/api/integration/ping", "/api/integration/docs", "/api/integration/logo", "/api/integration/link", "/api/integration/credits",
+             "/api/integration/journal", "/api/integration/quick", "/api/integration/quick-days"):  # DeepWell (de serveur à serveur) : clé secrète au lieu du cookie
         return None if _key_ok(request.remote_addr or "?") else (jsonify(error="Clé d'intégration refusée"), 401)
     if p in ("/login", "/api/login", "/api/me", "/healthz", "/sso/callback") or p.startswith("/static/"):
         return None
