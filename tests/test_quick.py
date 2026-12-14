@@ -54,3 +54,19 @@ def test_add_to_state_merges_same_line(tmp_path):
     assert len(st["textboxes"]) == 1 and st["textboxes"][0]["paras"][0] == [{"t": "test"}, {"t": " ; exercices"}]
     quick.add_to_state(st, quick.locate(i, dt.date(2026, 12, 15), "EN"), "idioms")
     assert len(st["textboxes"]) == 2 and st["textboxes"][1]["z"] > st["textboxes"][0]["z"]
+
+
+def test_tolerant_code_names(tmp_path):
+    i = idx(tmp_path)
+    d = dt.date(2026, 12, 14)  # MATH EN HST RL
+    for k in ("MATH", "math", "Math", "Maths", "MTH", "mth", "MAth"):
+        r = quick.locate(i, d, k)
+        assert r["ok"] and r["rows"] == [1, 2], (k, r)
+    assert quick.locate(i, d, "histoire")["rows"] == [4, 5] and quick.locate(i, d, "mathématiques")["rows"] == [1, 2]
+    assert not quick.locate(i, d, "anglais")["ok"]  # rien à voir avec un code du jour : on ne devine pas
+    assert quick.locate(i, d, "hst")["rows"] == [4, 5]
+    d2 = dt.date(2026, 12, 15)  # SC et SCS le même jour
+    assert quick.locate(i, d2, "SC")["rows"] == [3, 4] and quick.locate(i, d2, "SCS")["rows"] == [7, 8]
+    amb = quick.locate(i, d2, "sci")
+    assert amb["ok"] and amb["rows"] == [3, 4]  # SCI -> SC (abréviation), pas SCS
+    assert not quick.locate(i, d2, "S")["ok"]

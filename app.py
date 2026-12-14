@@ -1676,11 +1676,7 @@ def _journal_index(path):
     sig = (str(path), path.stat().st_mtime_ns)
     idx = _QUICK_CACHE.get(sig)
     if idx is None:
-        doc = pymupdf.open(stream=path.read_bytes(), filetype="pdf")
-        try:
-            idx = quick.build_index(doc)
-        finally:
-            doc.close()
+        idx = quick.LazyIndex(path)
         _QUICK_CACHE.clear()
         _QUICK_CACHE[sig] = idx
     return idx

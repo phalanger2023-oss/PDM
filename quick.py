@@ -5,6 +5,8 @@ import datetime as dt
 import re
 import unicodedata
 
+import pymupdf
+
 MONTHS = {"janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6, "juillet": 7, "août": 8, "aout": 8,
           "septembre": 9, "octobre": 10, "novembre": 11, "décembre": 12, "decembre": 12}
 HEAD = re.compile(r"^(?:Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche) (\d{1,2})(?:er)? (\w+) (\d{4})$", re.I)
@@ -15,29 +17,92 @@ def norm(s):
     return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
 
 
+def _subseq(a, b):
+    it = iter(b)
+    return all(c in it for c in a)
+
+
+def match_level(key, code):
+    """1 = identique, 2 = l'un commence par l'autre (Maths/MATH), 3 = abréviation (MTH/MATH) ; 0 = rien."""
+    if key == code:
+        return 1
+    if len(key) < 2 or len(code) < 2:
+        return 0
+    if key.startswith(code) or code.startswith(key):
+        return 2
+    if key[0] == code[0] and (_subseq(key, code) or _subseq(code, key)):
+        return 3
+    return 0
+
+
+def _page_days(page, pno):
+    """Les jours d'une page : {date: {page, top, bottom, slots, lines, width}} (analyse fine, ~0,2 s par page)."""
+    lines = []
+    for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]:  # sans les images : bien plus rapide
+        for l in b.get("lines", []):
+            for sp in l["spans"]:  # un élément par morceau de texte : robuste si plusieurs sont sur la même ligne
+                t = sp["text"].strip()
+                if t:
+                    lines.append((tuple(sp["bbox"]), t))
+    heads = []
+    for bb, t in lines:
+        m = HEAD.match(t)
+        if m and m.group(2).lower() in MONTHS:
+            heads.append((bb[1], dt.date(int(m.group(3)), MONTHS[m.group(2).lower()], int(m.group(1)))))
+    heads.sort()
+    out = {}
+    for i, (hy, date) in enumerate(heads):
+        bottom = heads[i + 1][0] if i + 1 < len(heads) else page.rect.height
+        blk = [(bb, t) for bb, t in lines if hy < bb[1] < bottom]
+        slots = [(int(SLOT.match(t).group(1)), (bb[1] + bb[3]) / 2) for bb, t in blk if SLOT.match(t) and bb[2] - bb[0] < 90 and 200 < bb[0] < 300]
+        slots.sort(key=lambda s: s[1])
+        out[date] = {"page": pno, "top": hy, "bottom": bottom, "slots": slots, "lines": blk, "width": page.rect.width}
+    return out
+
+
+class LazyIndex:
+    """Index d'un journal : la liste des dates se lit vite (texte brut, ~0,2 s même pour 126 pages) ; une page n'est
+    analysée finement que quand on en a besoin, puis gardée en mémoire."""
+
+    def __init__(self, path):
+        self.path = path
+        self.pages = {}  # date -> numéro de page
+        self.days = {}   # date -> analyse fine (à la demande)
+        doc = pymupdf.open(str(path))
+        try:
+            for pno, page in enumerate(doc, 1):
+                for line in page.get_text("text").splitlines():
+                    m = HEAD.match(line.strip())
+                    if m and m.group(2).lower() in MONTHS:
+                        self.pages[dt.date(int(m.group(3)), MONTHS[m.group(2).lower()], int(m.group(1)))] = pno
+        finally:
+            doc.close()
+
+    def __contains__(self, date):
+        return date in self.pages
+
+    def __iter__(self):
+        return iter(self.pages)
+
+    def __len__(self):
+        return len(self.pages)
+
+    def __getitem__(self, date):
+        if date not in self.days:
+            pno = self.pages[date]
+            doc = pymupdf.open(str(self.path))
+            try:
+                self.days.update(_page_days(doc[pno - 1], pno))
+            finally:
+                doc.close()
+        return self.days[date]
+
+
 def build_index(doc):
-    """{date: {page, top, bottom, slots:[(num, centre_y)], lines:[(bbox, texte)], width}}"""
+    """Index complet (tests, petits PDF). Pour un vrai journal, voir LazyIndex."""
     idx = {}
     for pno, page in enumerate(doc, 1):
-        lines = []
-        for b in page.get_text("dict")["blocks"]:
-            for l in b.get("lines", []):
-                for sp in l["spans"]:  # un élément par morceau de texte : robuste si plusieurs sont sur la même ligne
-                    t = sp["text"].strip()
-                    if t:
-                        lines.append((tuple(sp["bbox"]), t))
-        heads = []
-        for bb, t in lines:
-            m = HEAD.match(t)
-            if m and m.group(2).lower() in MONTHS:
-                heads.append((bb[1], dt.date(int(m.group(3)), MONTHS[m.group(2).lower()], int(m.group(1)))))
-        heads.sort()
-        for i, (hy, date) in enumerate(heads):
-            bottom = heads[i + 1][0] if i + 1 < len(heads) else page.rect.height
-            blk = [(bb, t) for bb, t in lines if hy < bb[1] < bottom]
-            slots = [(int(SLOT.match(t).group(1)), (bb[1] + bb[3]) / 2) for bb, t in blk if SLOT.match(t) and bb[2] - bb[0] < 90 and 200 < bb[0] < 300]
-            slots.sort(key=lambda s: s[1])
-            idx[date] = {"page": pno, "top": hy, "bottom": bottom, "slots": slots, "lines": blk, "width": page.rect.width}
+        idx.update(_page_days(page, pno))
     return idx
 
 
@@ -74,14 +139,21 @@ def locate(idx, date, key, fallback=False):
         first_line = near[0] if near else None
     else:
         k = norm(key)
-        found = []
+        cand = []  # (jeton normalisé, ligne) pour chaque code écrit ce jour-là
         for bb, t in day["lines"]:
             if bb[0] < 270 or SLOT.match(t) or re.match(r"^\d{2}h\d{2}", t) or "..." in t:
                 continue
             tok = re.split(r"\s+", t, 1)[0]
             if re.match(r"^[A-Za-zÀ-ÿ0-9]{1,6}$", tok) and not tok.isdigit():
                 codes.append(tok.upper())
-            if norm(tok) == k:
+                cand.append((norm(tok), bb, t))
+        best = min([match_level(k, c) or 9 for c, _b, _t in cand], default=9)
+        names = sorted({c for c, _b, _t in cand if (match_level(k, c) or 9) == best}) if best < 9 else []
+        if len(names) > 1:
+            return {"ok": False, "error": "« %s » peut être %s le %s : précise" % (key, " ou ".join(n.upper() for n in names), date.strftime("%d/%m")), "codes": sorted(set(codes)), "date": date.isoformat()}
+        found = []
+        for c, bb, t in cand:
+            if names and c == names[0]:
                 found.append((_row_of(day, (bb[1] + bb[3]) / 2), bb, t))
         if not found:
             return {"ok": False, "error": "« %s » n'est pas dans le journal du %s" % (key, date.strftime("%d/%m")),
