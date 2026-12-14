@@ -77,3 +77,28 @@ def test_tolerant_code_names(tmp_path):
     amb = quick.locate(i, d2, "sci")
     assert amb["ok"] and amb["rows"] == [3, 4]  # SCI -> SC (abréviation), pas SCS
     assert not quick.locate(i, d2, "S")["ok"]
+
+
+def test_new_day_words_and_weeks():
+    t = dt.date(2026, 12, 16)  # mercredi
+    r = lambda k: quick.resolve_day(k, t)
+    assert r("demain") == dt.date(2026, 12, 17) and r("après-demain") == dt.date(2026, 12, 18) and r("apres-demain") == dt.date(2026, 12, 18)
+    assert r("avant-hier") == dt.date(2026, 12, 14) and r("+3") == dt.date(2026, 12, 19) and r("-2") == dt.date(2026, 12, 14)
+    assert r("vendredi") == dt.date(2026, 12, 11) and r("ven prochain") == dt.date(2026, 12, 25) and r("mar passé") == dt.date(2026, 12, 8) and r("lun s+2") == dt.date(2026, 12, 28)
+    items, err = quick.parse_line("ven prochain EN idioms ; /étude demain MATH", t)
+    assert not err and items[0]["date"] == dt.date(2026, 12, 25) and items[0]["key"] == "EN" and items[0]["text"] == "idioms"
+    assert items[1]["cmd"] == "strike" and items[1]["date"] == dt.date(2026, 12, 17) and items[1]["key"] == "MATH"
+    assert quick.parse_line("/zut x", t)[1]
+    assert quick.parse_days("ven mar demain", t)[0] == [dt.date(2026, 12, 11), dt.date(2026, 12, 15), dt.date(2026, 12, 17)]
+
+
+def test_strike_toggle_and_day_courses(tmp_path):
+    i = idx(tmp_path)
+    r = quick.locate(i, dt.date(2026, 12, 14), "MATH")
+    assert len(r["strike"]) == 2
+    st = {"textboxes": [], "shapes": []}
+    assert quick.strike_state(st, r) is True and len(st["shapes"]) == 2 and st["shapes"][0]["kind"] == "line" and st["shapes"][0]["y0"] == st["shapes"][0]["y1"]
+    assert quick.strike_state(st, r) is False and st["shapes"] == []
+    c = quick.day_courses(i, dt.date(2026, 12, 14))
+    assert [(x["key"], x["rows"]) for x in c] == [("MATH", 2), ("EN", 1), ("HST", 2), ("RL", 2)], c
+    assert c[0]["periods"] == [1, 2] and quick.day_courses(i, dt.date(2020, 1, 1)) is None

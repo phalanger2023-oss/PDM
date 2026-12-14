@@ -188,22 +188,66 @@ def locate(idx, date, key, fallback=False):
         top = first_line[0][1] - 1.5
     # une zone par période : le texte s'écrit sur la première, et peut être répété sur les suivantes (cours de 2 heures)
     row_rects = [[round(x0, 1), round(top + k * pitch, 1), round(x1, 1), round(top + k * pitch + pitch - 3, 1)] for k in range(len(rows))]
-    return {"ok": True, "page": day["page"], "rect": row_rects[0], "row_rects": row_rects, "date": date.isoformat(), "rows": rows, "existing": existing}
+    cx = first_line[0][0] - 2 if first_line else 280.0  # le trait part du code du cours
+    cy = ((first_line[0][3] - first_line[0][1]) / 2 + 1) if first_line else 8.0
+    strike = [[round(cx, 1), round(r[1] + cy, 1), round(x1, 1), round(r[1] + cy, 1)] for r in row_rects]
+    return {"ok": True, "page": day["page"], "strike": strike, "rect": row_rects[0], "row_rects": row_rects, "date": date.isoformat(), "rows": rows, "existing": existing}
+
+
+def day_courses(idx, date):
+    """Les cours d'un jour pour le tableau « /rempli » : [{key, rows: nombre de périodes}] dans l'ordre de la page."""
+    if date not in idx:
+        return None
+    day = idx[date]
+    found = []
+    for bb, t in day["lines"]:
+        if bb[0] < 270 or SLOT.match(t) or re.match(r"^\d{2}h\d{2}", t) or "..." in t:
+            continue
+        tok = re.split(r"\s+", t, 1)[0]
+        if re.match(r"^[A-Za-zÀ-ÿ0-9]{1,6}$", tok) and not tok.isdigit():
+            found.append((bb[1], tok.upper(), _row_of(day, (bb[1] + bb[3]) / 2)))
+    found.sort()
+    out = []
+    for _y, code, row in found:
+        if out and out[-1]["key"] == code and row == out[-1]["last"] + 1:
+            out[-1]["rows"] += 1
+            out[-1]["last"] = row
+        else:
+            out.append({"key": code, "rows": 1, "last": row, "row": row})
+    return [{"key": c["key"], "rows": c["rows"], "row": c["row"], "periods": list(range(c["row"], c["row"] + c["rows"]))} for c in out]
 
 
 # ---------- Ligne tapée -> éléments à écrire (même syntaxe que static/quick.js) ----------
 WEEK = {"lun": 0, "mar": 1, "mer": 2, "jeu": 3, "ven": 4, "sam": 5, "dim": 6}
-DAY_RE = re.compile(r"^(aujourd'?hui|auj|hier|lun|mar|mer|jeu|ven|sam|dim|\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?)(?=\s|$)\s*", re.I)
+_WD = r"(?:lun(?:di)?|mar(?:di)?|mer(?:credi)?|jeu(?:di)?|ven(?:dredi)?|sam(?:edi)?|dim(?:anche)?)\.?"
+_MOD = r"(?:\s+(?:prochain|pro|pass[eé]e?|dernier|s[+-]\d{1,2}))?"
+DAY_RE = re.compile(r"^(aujourd'?hui|auj|avant-?hier|hier|apr[eè]s-?demain|ap-?demain|demain|" + _WD + _MOD + r"(?=\s|$)|[+-]\d{1,3}|\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?)(?=\s|$)\s*", re.I)
 
 
 def resolve_day(tok, today):
-    t = (tok or "").lower().rstrip(".")
+    t = re.sub(r"\s+", " ", (tok or "").lower().strip())
     if not t or t.startswith("auj"):
         return today
+    if re.match(r"^avant-?hier$", t):
+        return today - dt.timedelta(days=2)
     if t == "hier":
         return today - dt.timedelta(days=1)
-    if t[:3] in WEEK and t[0].isalpha():
-        return today - dt.timedelta(days=(today.weekday() - WEEK[t[:3]]) % 7)  # le plus récent, aujourd'hui compris
+    if t == "demain":
+        return today + dt.timedelta(days=1)
+    if re.match(r"^ap(r[eè]s)?-?demain$", t):
+        return today + dt.timedelta(days=2)
+    m = re.match(r"^([+-])(\d{1,3})$", t)
+    if m:
+        return today + dt.timedelta(days=int(m.group(2)) * (1 if m.group(1) == "+" else -1))
+    m = re.match(r"^([a-zé]+)\.?(?: (prochain|pro|pass[eé]e?|dernier|s[+-]\d{1,2}))?$", t)
+    if m and m.group(1)[:3] in WEEK:
+        w = WEEK[m.group(1)[:3]]
+        mod = m.group(2)
+        if not mod:
+            return today - dt.timedelta(days=(today.weekday() - w) % 7)  # le plus récent, aujourd'hui compris
+        monday = today - dt.timedelta(days=today.weekday())
+        off = 1 if mod in ("prochain", "pro") else (-1 if mod[0] in "pd" else int(mod[1:]))
+        return monday + dt.timedelta(days=w + 7 * off)
     m = re.match(r"^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$", t)
     if not m:
         return None
@@ -220,6 +264,9 @@ def resolve_day(tok, today):
         return None
 
 
+CMD_RE = re.compile(r"^/\s*(étude|etude|annul[ée]?|barre[rz]?)\s*", re.I)
+
+
 def parse_line(line, today):
     """« ven EN idioms ; MATH test » -> ([{date, key, text, fallback}], erreur)."""
     items, cur, fb = [], today, True
@@ -227,6 +274,12 @@ def parse_line(line, today):
         seg = seg.strip()
         if not seg:
             continue
+        cmd = None
+        if seg.startswith("/"):
+            mc = CMD_RE.match(seg)
+            if not mc:
+                return [], "Commande inconnue : %s (essaie /étude CODE ou /rempli jour)" % seg.split()[0]
+            cmd, seg = "strike", seg[mc.end():]
         m = DAY_RE.match(seg)
         if m:
             d = resolve_day(m.group(1), today)
@@ -234,6 +287,12 @@ def parse_line(line, today):
                 return [], "Date non comprise : " + m.group(1)
             cur, fb = d, bool(re.match(r"^auj", m.group(1), re.I))
             seg = seg[m.end():]
+        if cmd:
+            key = seg.strip()
+            if not key or " " in key:
+                return [], "/étude : indique le cours (exemple : /étude ven EN)"
+            items.append({"date": cur, "key": int(key) if key.isdigit() else key, "text": "", "cmd": cmd, "fallback": fb})
+            continue
         parts = re.match(r"^(\S+)\s+(.+)$", seg, re.S)
         if not parts:
             return [], "« %s » : il manque le texte (exemple : EN idioms ex 4)" % seg
@@ -284,3 +343,35 @@ def add_to_state(state, res, text, row=None, only_free=False):
     z = max([0] + [float(t.get("z") or 0) for t in tbs] + [float(t.get("z") or 0) for t in state.get("shapes", [])]) + 1
     tbs.append(new_textbox({**res, "rect": rect}, text, z))
     return row
+
+
+def strike_state(state, res):
+    """Barre (ou rétablit) les périodes d'un cours annulé : un trait par période. Renvoie True si barré, False si rétabli."""
+    page = res["page"]
+    shapes = state.setdefault("shapes", [])
+
+    def same(sh, st):
+        return sh.get("page") == page and sh.get("kind") == "line" and abs(sh.get("y0", -99) - st[1]) < 3 and abs(sh.get("x0", -99) - st[0]) < 8
+    present = [sh for sh in shapes if any(same(sh, st) for st in res["strike"])]
+    if present:
+        state["shapes"] = [sh for sh in shapes if sh not in present]
+        return False
+    z = max([0] + [float(t.get("z") or 0) for t in state.get("textboxes", [])] + [float(t.get("z") or 0) for t in shapes])
+    for k, st in enumerate(res["strike"]):
+        shapes.append({"page": page, "kind": "line", "x0": st[0], "y0": st[1], "x1": st[2], "y1": st[3], "stroke": "#444444", "width": 1.6, "fill": None, "z": z + 1 + k})
+    return True
+
+
+def parse_days(text, today):
+    """« ven mar demain » -> ([dates], erreur) pour /rempli (sans rien : aujourd'hui)."""
+    t, out = str(text or "").strip(), []
+    while t:
+        m = DAY_RE.match(t)
+        if not m:
+            return [], "Jour non compris : " + t.split()[0]
+        d = resolve_day(m.group(1), today)
+        if d is None:
+            return [], "Date non comprise : " + m.group(1)
+        out.append(d)
+        t = t[m.end():].strip()
+    return (out or [today]), None

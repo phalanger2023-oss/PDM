@@ -1653,6 +1653,15 @@ def quick_locate(name):
         return jsonify(error="Document introuvable"), 404
     data = request.get_json(silent=True) or {}
     items = data.get("items")
+    parsed = None
+    if isinstance(data.get("line"), str):  # la ligne tapée est comprise ici (une seule syntaxe, côté serveur)
+        if re.match(r"^\s*/\s*rempli", data["line"], re.I):
+            return jsonify(error="/rempli ouvre un tableau : fais-le depuis la barre de saisie rapide."), 400
+        its, err = quick.parse_line(data["line"], _today(data.get("today")))
+        if err:
+            return jsonify(error=err), 400
+        parsed = [{"date": i["date"].isoformat(), "key": i["key"], "text": i["text"], "cmd": i.get("cmd"), "fallback": i["fallback"]} for i in its][:40]
+        items = parsed
     if not isinstance(items, list) or not items or len(items) > 40:
         return jsonify(error="Demande invalide"), 400
     idx = _journal_index(p)
@@ -1666,7 +1675,7 @@ def quick_locate(name):
         key = it.get("key")
         key = int(key) if isinstance(key, int) and not isinstance(key, bool) else str(key or "")[:12]
         out.append(quick.locate(idx, date, key, bool(it.get("fallback"))))
-    return jsonify(results=out, days=len(idx))
+    return jsonify(results=out, days=len(idx), items=parsed)
 
 
 _PROJ_LOCK = threading.Lock()
@@ -1726,7 +1735,7 @@ def integration_journal():
     return (jsonify(info), 200) if info else (jsonify(error="Document introuvable"), 404)
 
 
-def run_quick(line, today_s, doc=None, repeat=None):
+def run_quick(line, today_s, doc=None, repeat=None, rows=None):
     """Saisie rapide sans ouvrir le document : écrit directement dans son brouillon.
     `repeat` : [{date, key, text, done}] = recopier le texte sur la période suivante des cours de plusieurs heures."""
     try:
@@ -1746,10 +1755,20 @@ def run_quick(line, today_s, doc=None, repeat=None):
             except (ValueError, TypeError):
                 continue
         err = None
+    elif rows is not None:  # tableau « /rempli » : [{date, key, text, row}]
+        items, err = [], None
+        for r in rows[:120]:
+            try:
+                rw = r.get("row")
+                items.append({"date": datetime.date.fromisoformat(str(r.get("date"))), "key": r.get("key"), "text": str(r.get("text", ""))[:500], "fallback": False, "row": int(rw) if isinstance(rw, int) and not isinstance(rw, bool) else None})
+            except (ValueError, TypeError):
+                continue
     else:
+        if re.match(r"^\s*/\s*rempli", str(line), re.I):
+            return {"error": "/rempli ouvre un tableau : fais-le depuis la barre de saisie rapide."}, 400
         items, err = quick.parse_line(line, today)
         for it in items:
-            it["row"] = None
+            it.setdefault("row", None)
     if err:
         return {"error": err}, 400
     idx = _journal_index(doc_file(name))
@@ -1763,7 +1782,14 @@ def run_quick(line, today_s, doc=None, repeat=None):
             if not res["ok"]:
                 bad.append(res["error"] + (" — codes ce jour : " + ", ".join(res["codes"]) if res.get("codes") else ""))
                 continue
-            used = quick.add_to_state(state, res, it["text"], None, it.get("only_free", False))
+            if it.get("cmd") == "strike":
+                on = quick.strike_state(state, res)
+                ok.append("%s/%s %s %s" % (res["date"][8:10], res["date"][5:7], str(it["key"]).upper(), "annulé" if on else "rétabli"))
+                placed.append({"date": res["date"], "key": key, "text": "", "rows": 1, "done": 1, "cmd": "strike", "on": on})
+                continue
+            if not it["text"].strip():
+                continue
+            used = quick.add_to_state(state, res, it["text"], it.get("row"), it.get("only_free", False))
             if used is None:
                 continue  # cours d'une heure (ou déjà recopié partout) : rien à répéter
             ok.append("%s/%s %s" % (res["date"][8:10], res["date"][5:7], str(it["key"]).upper()))
@@ -1773,10 +1799,73 @@ def run_quick(line, today_s, doc=None, repeat=None):
     return {"ok": ok, "errors": bad, "doc": name, "placed": placed}, 200
 
 
+def _today(today_s):
+    try:
+        t = datetime.date.fromisoformat(str(today_s))
+    except ValueError:
+        return datetime.date.today()
+    return t if abs((t - datetime.date.today()).days) <= 2 else datetime.date.today()
+
+
+def _dates_of(d):
+    """Dates demandées : liste ISO, ou texte « ven mar demain » (/rempli) avec `today`."""
+    if isinstance(d.get("dates"), list):
+        return d["dates"], None
+    ds, err = quick.parse_days(d.get("days_line", ""), _today(d.get("today")))
+    return [x.isoformat() for x in ds[:10]], err
+
+
+def day_info(name, dates):
+    """Cours de chaque jour (pour le tableau /rempli)."""
+    idx = _journal_index(doc_file(name))
+    out = []
+    for ds in dates[:10]:
+        try:
+            d = datetime.date.fromisoformat(str(ds))
+        except ValueError:
+            continue
+        c = quick.day_courses(idx, d)
+        out.append({"date": d.isoformat(), "label": quick_label(d), "courses": c, "error": None if c else "Pas de page de journal pour le %s" % d.strftime("%d/%m")})
+    return out
+
+
+def quick_label(d):
+    return ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"][d.weekday()] + d.strftime(" %d/%m")
+
+
+@app.post("/api/docs/<name>/quick-days")
+def quick_days(name):
+    if not doc_file(name).exists():
+        return jsonify(error="Document introuvable"), 404
+    dates, err = _dates_of(request.get_json(silent=True) or {})
+    return (jsonify(error=err), 400) if err else jsonify(days=day_info(name, dates))
+
+
+def _days_for(d):
+    name = d.get("doc") or journal_doc()
+    if not name or not doc_file(name).exists():
+        return jsonify(error="Aucun journal de classe trouvé dans PDM."), 404
+    dates, err = _dates_of(d)
+    return (jsonify(error=err), 400) if err else jsonify(days=day_info(name, dates), doc=name)
+
+
+@app.post("/api/quick-days")
+def quick_days_api():
+    return _days_for(request.get_json(silent=True) or {})
+
+
+@app.post("/api/integration/quick-days")
+def integration_quick_days():
+    d = request.get_json(silent=True) or {}
+    if d.get("user_id"):
+        g.docs_dir = space_for(d.get("user_id"), d.get("user_role"))
+    return _days_for(d)
+
+
 @app.post("/api/quick")
 def quick_api():
     d = request.get_json(silent=True) or {}
-    out, code = run_quick(d.get("line", ""), d.get("today"), d.get("doc"), d.get("repeat") if isinstance(d.get("repeat"), list) else None)
+    out, code = run_quick(d.get("line", ""), d.get("today"), d.get("doc"), d.get("repeat") if isinstance(d.get("repeat"), list) else None, d.get("rows") if isinstance(d.get("rows"), list) else None)
     return jsonify(out), code
 
 
@@ -1786,7 +1875,7 @@ def integration_quick():
     d = request.get_json(silent=True) or {}
     if d.get("user_id"):
         g.docs_dir = space_for(d.get("user_id"), d.get("user_role"))
-    out, code = run_quick(d.get("line", ""), d.get("today"), None, d.get("repeat") if isinstance(d.get("repeat"), list) else None)
+    out, code = run_quick(d.get("line", ""), d.get("today"), None, d.get("repeat") if isinstance(d.get("repeat"), list) else None, d.get("rows") if isinstance(d.get("rows"), list) else None)
     return jsonify(out), code
 
 

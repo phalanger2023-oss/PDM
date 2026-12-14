@@ -10,9 +10,8 @@ except Exception: pass
 with sync_playwright() as p:
     br = p.chromium.launch(); pg = br.new_page(viewport={'width': 1300, 'height': 900})
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.clock.set_fixed_time('2026-12-15T12:00:00')  # mardi
     open_doc(pg, 'Journal.pdf')
-    assert pg.evaluate("quickEntryParse('ven EN idioms; 3 test').items.length") == 2
-    assert pg.evaluate("quickEntryParse('MATH')").get('error')
     pg.keyboard.press('Alt+j'); pg.wait_for_selector('#quickInput', state='visible')
     pg.fill('#quickInput', '14/12/2026 MATH test chapitre 3 ; HST la révolution ; 15/12/2026 EN idioms ex 4')
     pg.keyboard.press('Enter'); pg.wait_for_timeout(800)
@@ -50,6 +49,24 @@ with sync_playwright() as p:
     assert pg.evaluate("textboxes.length") == nn
     # annuler
     pg.click('.qk-undo'); pg.wait_for_timeout(500)
+    # mots relatifs + /étude (barrer) : aujourd'hui = mardi 15/12
+    ns = pg.evaluate("shapes.length"); nt = pg.evaluate("textboxes.length")
+    pg.fill('#quickInput', 'hier RL leçon 5'); pg.keyboard.press('Enter'); pg.wait_for_timeout(500)
+    assert pg.evaluate("textboxes.length") == nt + 1 and 'RL' in pg.inner_text('.qk-feed') and '14/12' in pg.inner_text('.qk-feed')
+    pg.fill('#quickInput', '/étude demain FR'); pg.keyboard.press('Enter'); pg.wait_for_timeout(500)
+    assert pg.evaluate("shapes.length") == ns + 1 and 'annulé' in pg.inner_text('.qk-feed'), pg.inner_text('.qk-feed')
+    sh = pg.evaluate("shapes[shapes.length-1]"); assert sh['kind'] == 'line' and sh['y0'] == sh['y1'] and sh['page'] == 2 or sh['page'] >= 1, sh
+    pg.fill('#quickInput', '/étude demain FR'); pg.keyboard.press('Enter'); pg.wait_for_timeout(500)
+    assert pg.evaluate("shapes.length") == ns and 'rétabli' in pg.inner_text('.qk-feed')
+    pg.fill('#quickInput', '/étude demain FR'); pg.keyboard.press('Enter'); pg.wait_for_timeout(400)
+    # /rempli : tableau d'une journée (lundi 14/12 = hier), une ligne par période
+    pg.fill('#quickInput', '/rempli hier'); pg.keyboard.press('Enter'); pg.wait_for_selector('.qk-table input', timeout=5000)
+    assert pg.locator('.qk-table input').count() == 7 and 'Lundi 14/12' in pg.inner_text('.qk-dh'), pg.locator('.qk-table input').count()
+    assert pg.locator('.qk-table .qk-c').all_inner_texts()[:3] == ['MATH', 'MATH', 'EN']
+    ins = pg.locator('.qk-table input'); ins.nth(0).fill('devoir p.4'); pg.click('.qk-table .qk-dn >> nth=0'); assert ins.nth(1).input_value() == 'devoir p.4'
+    ins.nth(2).fill('quiz'); n0 = pg.evaluate("textboxes.length"); pg.keyboard.press('Control+Enter'); pg.wait_for_timeout(600)
+    assert '3 lignes écrites' in pg.inner_text('.qk-feed') and not pg.is_visible('.qk-table') and pg.evaluate("textboxes.length") > n0
+    assert 'devoir p.4' in pg.evaluate("textboxes.map(t=>t.paras.map(p=>p.map(r=>r.t).join('')).join('|')).join('#')")
     assert not errs, errs
     pg.screenshot(path='/tmp/quick.png')
     # le PDF final contient bien les textes, à côté du bon code
