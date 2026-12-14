@@ -31,6 +31,7 @@ RELEASES = [
             "Feuilles parallèles toujours à droite de leur page en lecture normale, miniature à côté de celle de sa page dans le panneau des pages.",
         ],
         "corrections": [
+            "Raccourcis de listes et de titres : ils marchent aussi avec un clavier virtuel (tactile), et Ctrl+Maj+L / E / R aligne une zone de texte seulement sélectionnée.",
             "Zoom fort ou feuilles parallèles sur un PDF mélangé (pages portrait et paysage) : toutes les pages restent centrées sur le même axe et la vue s'ouvre au milieu, au lieu de coller au bord gauche.",
             "Saisie rapide : « DC étude » (jeudi, vendredi) s'appelle « étude », comme le mercredi (tableau /rempli, /étude et saisie par code).",
             "Pages paysage : à l'ouverture, la page la plus large tient à l'écran (même avec le panneau des pages) et reste centrée, sans défilement de côté.",

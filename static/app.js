@@ -960,6 +960,7 @@ function buildBox(tb, idle = false) {
     ed.addEventListener("blur", () => box.classList.remove("editing"));
     box.addEventListener("dblclick", (ev) => { if (currentMode() !== "erase" && !ev.target.closest(".tb-grip, .tb-edge, .tb-top, .tb-bottom, .tb-corner, .tb-resize")) enterEdit(tb, ev.clientX, ev.clientY); });
     dragHandle(box, tb, "move"); // un clic sélectionne toute la zone ; glisser la déplace (le texte s'édite par double-clic)
+    ed.addEventListener("beforeinput", (e) => { if (window.TBLists) TBLists.before(e, ed); }); // « - » / « # » + espace sur un clavier virtuel
     ed.addEventListener("keydown", (e) => { // Entrée = saut de ligne simple (pas de <div> imbriqués)
       if (window.TBLists && TBLists.key(e, ed, tb, { align: (a) => applyStyle({ align: a }), freezeWidth: () => { if (tb.autow) { tb.autow = false; box.classList.remove("autow"); } } })) return; // listes (« - », « 1. », Tab…) et mise en page (Ctrl+Maj+L/E/R)
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ed.blur(); return; } // on sort de la saisie, la zone reste sélectionnée

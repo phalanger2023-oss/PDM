@@ -78,6 +78,19 @@
   }
   const levelAt = (ed, pos) => { const p = readParas(ed)[paraIndex(fullText(ed), pos)] || []; return Math.max(0, ...p.map((r) => r.h || 0)); };
 
+  function spaceCase(e, ed, S, ls) { // « - », « * » ou « # » au début d'un paragraphe, puis espace
+    const before = S.T.slice(ls, S.from), sp = /^( *)([-*])$/.exec(before);
+    if (/^#{1,3}$/.test(before)) { e.preventDefault(); replace(ed, ls, S.from, ""); setHeading(ed, before.length, ls, ls, ls); return true; }
+    if (sp) { e.preventDefault(); replace(ed, ls, S.from, sp[1] + bulFor(sp[1].length) + " "); return true; }
+    return false; // « 1. » reste tel quel : c'est déjà le texte de la liste, Entrée donnera « 2. »
+  }
+  /** Claviers virtuels (tablette, Chromebook tactile) : la touche Espace n'y envoie pas « " " » à keydown ; « beforeinput » marche partout. */
+  function before(e, ed) {
+    if (e.inputType !== "insertText" || e.data !== " " || e.isComposing) return false;
+    const S = selection(ed); if (!S || !S.collapsed) return false;
+    return spaceCase(e, ed, S, lineStart(S.T, S.from));
+  }
+
   /** Retourne true si la touche a été prise en charge. ctx.markDirty est appelé par l'événement « input » déclenché par execCommand. */
   function key(e, ed, tb, api) {
     if (e.isComposing) return false;
@@ -100,12 +113,7 @@
     const S = selection(ed); if (!S) return false;
     const ls = lineStart(S.T, S.from), le = lineEnd(S.T, S.from), line = S.T.slice(ls, le), m = PRE.exec(line);
     // ---- espace après « - », « * » ou « 1. » au début d'un paragraphe
-    if (e.key === " " && S.collapsed) {
-      const before = S.T.slice(ls, S.from), sp = /^( *)([-*])$/.exec(before);
-      if (/^#{1,3}$/.test(before)) { e.preventDefault(); replace(ed, ls, S.from, ""); setHeading(ed, before.length, ls, ls, ls); return true; }
-      if (sp) { e.preventDefault(); replace(ed, ls, S.from, sp[1] + bulFor(sp[1].length) + " "); return true; }
-      return false; // « 1. » reste tel quel : c'est déjà le texte de la liste, Entrée donnera « 2. »
-    }
+    if (e.key === " " && S.collapsed) return spaceCase(e, ed, S, ls);
     if (!m) {
       const lv = (e.key === "Enter" || e.key === "Backspace") && S.collapsed ? levelAt(ed, S.from) : 0;
       if (lv && e.key === "Backspace" && S.from <= ls + (S.T[ls] === "\u200b" ? 1 : 0)) { e.preventDefault(); setHeading(ed, 0, ls, ls, ls); return true; } // début d'un titre : il redevient du texte normal
@@ -156,5 +164,13 @@
     if (edits.length) select(ed, a, b + delta);                       // la sélection reste sur les mêmes paragraphes (on peut enchaîner Ctrl+Maj+8 puis 7)
   }
 
-  window.TBLists = { key, toggleList, PRE };
+  // Zone de texte seulement sélectionnée (pas en cours d'édition) : Ctrl+Maj+L / E / R aligne quand même
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || !["l", "e", "r"].includes(e.key.toLowerCase())) return;
+    const a = document.activeElement; if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+    if (typeof selected === "undefined" || !selected || !selected.paras || typeof applyStyle !== "function") return;
+    e.preventDefault(); applyStyle({ align: { l: 0, e: 1, r: 2 }[e.key.toLowerCase()] });
+  });
+
+  window.TBLists = { key, before, toggleList, PRE };
 })();

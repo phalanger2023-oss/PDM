@@ -37,5 +37,13 @@ with sync_playwright() as p:
     k.press('Control+Shift+0'); got = P(); assert got[-1] == [['petit',0,0]], got   # dernier paragraphe : texte normal
     k.press('Home'); k.press('Control+Shift+2'); got = P(); assert got[-1] == [['petit',2,1]], got
     k.press('Backspace'); got = P(); assert got[-1] == [['petit',0,0]], got
+    # clavier virtuel : l'espace arrive sans keydown (insert_text) -> la puce et le titre marchent quand même
+    k.press('Control+a'); k.press('Delete'); k.type('-'); k.insert_text(' '); k.type('v'); t = txt(); assert t.startswith('• v'), repr(t)
+    k.press('Control+a'); k.press('Delete'); k.type('##'); k.insert_text(' '); k.type('w'); got = P(); assert got[0] == [['w', 2, 1]], got
+    # zone seulement sélectionnée (pas en édition) : Ctrl+Maj+E / R / L aligne aussi
+    pg.evaluate("document.activeElement.blur()"); assert pg.evaluate("!!selected"), 'zone non sélectionnée'
+    k.press('Control+Shift+E'); assert pg.evaluate("selected.align") == 1
+    k.press('Control+Shift+R'); assert pg.evaluate("selected.align") == 2
+    k.press('Control+Shift+L'); assert pg.evaluate("selected.align") == 0
     assert not errs, errs
     print("OK")
