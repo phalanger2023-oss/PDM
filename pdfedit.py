@@ -76,7 +76,7 @@ def make_resolver(family, embedded=None, tagprefix="EF"):
     cache = {}
 
     def resolve(run):
-        b, i = bool(run.get("b")), bool(run.get("i"))
+        b, i = bool(run.get("b") or run.get("h")), bool(run.get("i"))
         text = run.get("t", "")
         buf = (embedded or {}).get((b, i))
         if buf is not None:
@@ -114,10 +114,18 @@ def plain_text(paras):
     return "\n".join("".join(r["t"] for r in p) for p in paras)
 
 
+H_MULT = {1: 1.8, 2: 1.5, 3: 1.25}   # titres (« # », « ## », « ### ») : multiple de la taille de la zone
+
+
+def para_mult(para):
+    return max([H_MULT.get(int(r.get("h") or 0), 1.0) for r in para] or [1.0])
+
+
 def layout(paras, width, size, resolve):
-    """Découpe en lignes : chaque ligne = (liste de segments, largeur)."""
+    """Découpe en lignes : chaque ligne = (liste de segments, largeur, taille de la ligne)."""
     lines = []
     for para in paras:
+        base_size, size = size, size * para_mult(para)   # un titre est plus grand : tout le paragraphe est mesuré à sa taille
         toks = []
         for run in para:
             for w in re.findall(r"\s+|\S+", run.get("t", "")):
@@ -138,9 +146,9 @@ def layout(paras, width, size, resolve):
             while len(state["cur"]) > state["base"] and state["cur"][-1][0].isspace():
                 state["w"] -= state["cur"][-1][2]
                 state["cur"].pop()
-            lines.append((state["cur"], state["w"]))
+            lines.append((state["cur"], state["w"], size))
             if state["hang"] and para:
-                r0 = para[0]; state["cur"] = [(" ", r0, state["hang"], resolve({**r0, "t": " "}))]; state["w"] = state["hang"]; state["base"] = 1
+                r0 = para[0]; state["cur"] = [(" ", dict(r0), state["hang"], resolve({**r0, "t": " "}))]; state["w"] = state["hang"]; state["base"] = 1
             else:
                 state["cur"], state["w"] = [], 0.0
 
@@ -162,14 +170,19 @@ def layout(paras, width, size, resolve):
             else:
                 state["cur"].append((w, run, wl, sp)); state["w"] += wl
         push()  # un paragraphe vide donne une ligne vide
+        size = base_size
     return lines
 
 
 def place(lines, width, size, lh, align, base0):
     """Positions (dans la zone, y vers le bas) des morceaux de texte et des traits."""
     items = []
-    for k, (segs, lw) in enumerate(lines):
-        y = base0 + k * size * lh
+    c = lh / 2 + 0.3465
+    acc = 0.0   # hauteur des lignes déjà posées (elles n'ont pas toutes la même taille)
+    for k, (segs, lw, sz) in enumerate(lines):
+        y = base0 + acc + (sz - size) * c
+        acc += sz * lh
+        size_ = size; size = sz
         x = {0: 0.0, 1: (width - lw) / 2, 2: width - lw}.get(align, 0.0)
         merged = []
         for text, run, wl, sp in segs:
@@ -186,6 +199,7 @@ def place(lines, width, size, lh, align, base0):
             if m["run"].get("s"):
                 items.append(("l", x, y - 0.30 * size, x + m["w"], y - 0.30 * size, th, m["run"].get("c")))
             x += m["w"]
+        size = size_
     return items
 
 
@@ -289,7 +303,7 @@ def write_text_annot(doc, page, rect, paras, style, ctx):
     pad, bw = 2.0, (1.0 if style["border"] else 0.0)
     lh = min(max(float(style.get("lh", 1.2)), 0.8), 3.0)
     # la zone grandit avec son texte : si le navigateur a compté moins de lignes que nous, on agrandit
-    need = 2 * pad + len(layout(paras, rect.width - 2 * pad, size, make_resolver(style["font"]))) * size * lh
+    need = 2 * pad + sum(ln[2] for ln in layout(paras, rect.width - 2 * pad, size, make_resolver(style["font"]))) * lh
     if rect.height < need - 0.5:
         rect = pymupdf.Rect(rect.x0, rect.y0, rect.x1, rect.y0 + need)
     a.set_rect(rect)

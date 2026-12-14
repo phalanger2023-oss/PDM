@@ -29,5 +29,13 @@ with sync_playwright() as p:
     for key, a in (('E', 1), ('R', 2), ('L', 0)):
         k.press('Control+Shift+' + key); pg.wait_for_timeout(100)
         got = pg.evaluate("(()=>{const t=textboxes.filter(x=>!x.deleted)[0];return t.align})()"); print(key, got); assert got == a, (key, got)
+    # titres
+    k.press('Control+a'); k.press('Delete'); k.type('# Gros'); k.press('Enter'); k.type('## Moyen'); k.press('Enter'); k.type('normal'); k.press('Enter'); k.type('### petit')
+    P = lambda: pg.evaluate("readParas(document.querySelector('.ed')).map(p=>p.map(r=>[r.t,r.h||0,r.b||0]))")
+    got = P(); print(got); assert got == [[['Gros',1,1]], [['Moyen',2,1]], [['normal',0,0]], [['petit',3,1]]], got
+    assert pg.evaluate("[...document.querySelectorAll('.ed [data-h]')].map(e=>e.getBoundingClientRect().height).every(h=>h>0)")
+    k.press('Control+Shift+0'); got = P(); assert got[-1] == [['petit',0,0]], got   # dernier paragraphe : texte normal
+    k.press('Home'); k.press('Control+Shift+2'); got = P(); assert got[-1] == [['petit',2,1]], got
+    k.press('Backspace'); got = P(); assert got[-1] == [['petit',0,0]], got
     assert not errs, errs
     print("OK")

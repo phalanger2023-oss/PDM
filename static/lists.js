@@ -63,6 +63,21 @@
   const lineStart = (T, i) => T.lastIndexOf("\n", i - 1) + 1;
   const lineEnd = (T, i) => { const e = T.indexOf("\n", i); return e < 0 ? T.length : e; };
 
+  // ---- titres : « # », « ## », « ### » + espace (comme dans DeepWell) ; Ctrl+Maj+1/2/3 titre, Ctrl+Maj+0 texte normal
+  const paraIndex = (T, i) => (T.slice(0, i).match(/\n/g) || []).length;
+  function setHeading(ed, level, from, to, caret) { // level 0 = texte normal ; s'applique aux paragraphes entre from et to
+    const T = fullText(ed), a = paraIndex(T, from), b = paraIndex(T, to);
+    const paras = readParas(ed);
+    for (let i = a; i <= b && i < paras.length; i++) {
+      if (level && !paras[i].length) { paras[i] = [{ t: "", h: level, b: 1 }]; if (i === a) caret += 1; } // ligne vide : repère invisible
+      for (const r of paras[i]) { if (level) { r.h = level; r.b = 1; } else { if (r.h) delete r.b; delete r.h; } }
+    }
+    ed.innerHTML = parasToHtml(paras);
+    select(ed, caret);
+    ed.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  const levelAt = (ed, pos) => { const p = readParas(ed)[paraIndex(fullText(ed), pos)] || []; return Math.max(0, ...p.map((r) => r.h || 0)); };
+
   /** Retourne true si la touche a été prise en charge. ctx.markDirty est appelé par l'événement « input » déclenché par execCommand. */
   function key(e, ed, tb, api) {
     if (e.isComposing) return false;
@@ -74,6 +89,10 @@
     // ---- listes sur la sélection : Ctrl+Maj+8 (puces) / Ctrl+Maj+7 (numérotées)
     if (ctrl && e.shiftKey && !e.altKey) {
       const d = window.PDMKeys ? PDMKeys.digit(e) : e.key;
+      if (["0", "1", "2", "3"].includes(d)) {
+        const S0 = selection(ed); if (!S0) return false;
+        e.preventDefault(); e.stopPropagation(); setHeading(ed, Number(d), S0.from, S0.to, S0.to); return true;
+      }
       if (d === "8" || d === "7") { e.preventDefault(); e.stopPropagation(); toggleList(ed, d === "7" ? "ol" : "ul"); return true; }
       return false;
     }
@@ -83,10 +102,22 @@
     // ---- espace après « - », « * » ou « 1. » au début d'un paragraphe
     if (e.key === " " && S.collapsed) {
       const before = S.T.slice(ls, S.from), sp = /^( *)([-*])$/.exec(before);
+      if (/^#{1,3}$/.test(before)) { e.preventDefault(); replace(ed, ls, S.from, ""); setHeading(ed, before.length, ls, ls, ls); return true; }
       if (sp) { e.preventDefault(); replace(ed, ls, S.from, sp[1] + bulFor(sp[1].length) + " "); return true; }
       return false; // « 1. » reste tel quel : c'est déjà le texte de la liste, Entrée donnera « 2. »
     }
-    if (!m) return false;
+    if (!m) {
+      const lv = (e.key === "Enter" || e.key === "Backspace") && S.collapsed ? levelAt(ed, S.from) : 0;
+      if (lv && e.key === "Backspace" && S.from <= ls + (S.T[ls] === "\u200b" ? 1 : 0)) { e.preventDefault(); setHeading(ed, 0, ls, ls, ls); return true; } // début d'un titre : il redevient du texte normal
+      if (lv && e.key === "Enter" && !e.shiftKey && S.from === le) { // fin d'un titre : la ligne suivante est du texte normal
+        e.preventDefault();
+        const paras = readParas(ed); paras.splice(paraIndex(S.T, S.from) + 1, 0, []);   // nouvelle ligne vide, en texte normal
+        ed.innerHTML = parasToHtml(paras); select(ed, S.from + 1);
+        ed.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      }
+      return false;
+    }
     const plen = m[0].length, indent = m[1].length;
     if (e.key === "Enter" && !e.shiftKey && S.collapsed && S.from >= ls + plen) {
       e.preventDefault();

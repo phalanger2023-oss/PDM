@@ -10,7 +10,7 @@ RELEASES = [
     {
         "version": "2.0.0", "date": "2026-12-13",
         "nouveautes": [
-            "Listes dans les zones de texte du PDF : « - » ou « * » + espace pour une puce, « 1. » pour une liste numérotée, Entrée continue la liste (deux fois pour en sortir), Tab / Maj+Tab pour le niveau, Ctrl+Maj+8 / Ctrl+Maj+7 pour mettre ou retirer puces et numéros sur plusieurs paragraphes ; mise en page au clavier : Ctrl+Maj+L / E / R (gauche, centré, droite). Dans le PDF enregistré, les lignes repliées d'un élément de liste retombent sous le texte.",
+            "Listes dans les zones de texte du PDF : « - » ou « * » + espace pour une puce, « 1. » pour une liste numérotée, Entrée continue la liste (deux fois pour en sortir), Tab / Maj+Tab pour le niveau, Ctrl+Maj+8 / Ctrl+Maj+7 pour mettre ou retirer puces et numéros sur plusieurs paragraphes ; titres avec « # », « ## », « ### » + espace (ou Ctrl+Maj+1 / 2 / 3, Ctrl+Maj+0 pour revenir au texte) ; mise en page au clavier : Ctrl+Maj+L / E / R (gauche, centré, droite). Dans le PDF enregistré, les lignes repliées d'un élément de liste retombent sous le texte.",
             "Feuilles parallèles : quand elles ne sont pas affichées, elles se rangent derrière leur page, un peu vers la droite et en transparence ; un clic sur la partie qui dépasse (ou la touche S) ouvre la feuille.",
             "Mode hors ligne : PDM et les documents déjà ouverts se rouvrent sans réseau ; vos modifications sont gardées sur l'appareil (« Hors ligne : gardé ici ») et partent toutes seules au retour du réseau.",
             "Zoom fluide : l'agrandissement est progressif et la page ne se recharge plus (plus de flash blanc) ; l'image nette remplace l'ancienne d'un coup, et la position reste centrée sur le point visé.",

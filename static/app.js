@@ -680,12 +680,13 @@ function parasToHtml(paras) {
   paras.forEach((p, pi) => {
     if (pi) html += "<br>";
     for (const r of p) {
-      let t = escHtml(r.t);
+      let t = escHtml(r.t || (r.h ? "\u200b" : "")); // titre sur une ligne vide : un caractère invisible garde le style pour la frappe
       if (r.c && /^#[0-9a-fA-F]{6}$/.test(r.c)) t = `<span style="color:${r.c}">${t}</span>`; // couleur propre à ce morceau (lue dans le PDF)
-      if (r.b) t = `<b>${t}</b>`;
+      if (r.b && !r.h) t = `<b>${t}</b>`;
       if (r.i) t = `<i>${t}</i>`;
       if (r.u) t = `<u>${t}</u>`;
       if (r.s) t = `<s>${t}</s>`;
+      if (r.h >= 1 && r.h <= 3) t = `<span data-h="${r.h}" style="font-size:${[0, 1.8, 1.5, 1.25][r.h]}em;font-weight:700">${t}</span>`; // titre (« # », « ## », « ### »)
       html += t;
     }
   });
@@ -703,15 +704,16 @@ function readParas(ed) {
     const run = { t };
     for (const k of ["b", "i", "u", "s"]) if (f[k]) run[k] = 1;
     if (f.c) run.c = f.c;
+    if (f.h) run.h = f.h;
     const cur = paras[paras.length - 1], prev = cur[cur.length - 1];
-    if (prev && ["b", "i", "u", "s"].every((k) => (prev[k] || 0) === (run[k] || 0)) && (prev.c || "") === (run.c || "")) prev.t += t;
+    if (prev && ["b", "i", "u", "s"].every((k) => (prev[k] || 0) === (run[k] || 0)) && (prev.c || "") === (run.c || "") && (prev.h || 0) === (run.h || 0)) prev.t += t;
     else cur.push(run);
     started = true; lastBr = false;
   };
   const walk = (node, fmt) => {
     for (const n of node.childNodes) {
       if (n.nodeType === 3) {
-        const parts = n.nodeValue.replace(/ /g, " ").replace(/\r/g, "").split("\n");
+        const parts = n.nodeValue.replace(/ /g, " ").replace(/[\r\u200b]/g, "").split("\n");
         parts.forEach((part, i) => { if (i) { nl(); lastBr = false; } if (part) push(part, fmt); });
       } else if (n.nodeType === 1) {
         const tag = n.tagName;
@@ -721,6 +723,7 @@ function readParas(ed) {
           continue;
         }
         const cs = getComputedStyle(n), f = { ...fmt }, td = cs.textDecorationLine || "";
+        if (n.dataset && n.dataset.h) f.h = Number(n.dataset.h) || 0;
         if (tag === "B" || tag === "STRONG" || parseInt(cs.fontWeight, 10) >= 600) f.b = 1;
         if (tag === "I" || tag === "EM" || cs.fontStyle === "italic") f.i = 1;
         if (tag === "U" || td.includes("underline")) f.u = 1;
