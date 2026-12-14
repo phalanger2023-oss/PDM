@@ -67,6 +67,9 @@ with sync_playwright() as p:
     ins.nth(2).fill('quiz'); n0 = pg.evaluate("textboxes.length"); pg.keyboard.press('Control+Enter'); pg.wait_for_timeout(600)
     assert '3 lignes écrites' in pg.inner_text('.qk-feed') and not pg.is_visible('.qk-table') and pg.evaluate("textboxes.length") > n0
     assert 'devoir p.4' in pg.evaluate("textboxes.map(t=>t.paras.map(p=>p.map(r=>r.t).join('')).join('|')).join('#')")
+    # /remplir tout : seuls les jours encore vides, les jours déjà remplis (même à moitié) sont ignorés
+    pg.fill('#quickInput', '/remplir tout mer'); pg.keyboard.press('Enter'); pg.wait_for_timeout(800)
+    assert not pg.is_visible('.qk-table') and 'déjà remplis' in pg.inner_text('.qk-feed'), pg.inner_text('.qk-feed')
     assert not errs, errs
     pg.screenshot(path='/tmp/quick.png')
     # le PDF final contient bien les textes, à côté du bon code

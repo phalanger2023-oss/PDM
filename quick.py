@@ -375,3 +375,34 @@ def parse_days(text, today):
         out.append(d)
         t = t[m.end():].strip()
     return (out or [today]), None
+
+
+def day_filled(idx, date, marks):
+    """Vrai si le jour porte déjà quelque chose : texte écrit à la main dans le PDF après un code (« MATH ex 3 »), ou une
+    marque (texte / trait) du brouillon, `marks` = [(page, y)]. Un jour avec seulement les codes est vide."""
+    day = idx[date]
+    for bb, t in day["lines"]:
+        if bb[0] < 270 or SLOT.match(t) or re.match(r"^\d{1,2}h\d{2}", t) or "..." in t:
+            continue
+        if len(t.split()) > 1:
+            return True
+    return any(pg == day["page"] and day["top"] <= y < day["bottom"] for pg, y in marks)
+
+
+def empty_days_until(idx, end, marks, limit=20, scan=200):
+    """Les jours d'école jusqu'à `end` (compris) qui n'ont encore rien : (liste triée, nombre ignorés car déjà remplis, reste non listé)."""
+    out, skipped, looked, more = [], 0, 0, False
+    for d in sorted((x for x in idx if x <= end), reverse=True):
+        looked += 1
+        if looked > scan:
+            break
+        if not day_courses(idx, d):
+            continue
+        if day_filled(idx, d, marks):
+            skipped += 1
+            continue
+        if len(out) >= limit:
+            more = True
+            break
+        out.append(d)
+    return sorted(out), skipped, more

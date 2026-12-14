@@ -1807,46 +1807,65 @@ def _today(today_s):
     return t if abs((t - datetime.date.today()).days) <= 2 else datetime.date.today()
 
 
-def _dates_of(d):
-    """Dates demandées : liste ISO, ou texte « ven mar demain » (/rempli) avec `today`."""
-    if isinstance(d.get("dates"), list):
-        return d["dates"], None
-    ds, err = quick.parse_days(d.get("days_line", ""), _today(d.get("today")))
-    return [x.isoformat() for x in ds[:10]], err
-
-
-def day_info(name, dates):
-    """Cours de chaque jour (pour le tableau /rempli)."""
+def day_info(name, d):
+    """Cours de chaque jour demandé (tableau /rempli). « tout ven » = tous les jours encore vides jusqu'à vendredi."""
+    today = _today(d.get("today"))
+    dl = str(d.get("days_line", ""))
     idx = _journal_index(doc_file(name))
+    note = None
+    mt = re.match(r"^\s*tou(?:t|tes?)\b\s*(.*)$", dl, re.I)
+    if mt:
+        ds, err = quick.parse_days(mt.group(1), today)
+        if err:
+            return None, None, err
+        if isinstance(d.get("marks"), list):  # document ouvert : ce que la personne voit (même non enregistré)
+            marks = [(int(m.get("page", 0)), float(m.get("y", 0))) for m in d["marks"][:3000] if isinstance(m, dict)]
+        else:
+            cur = read_project(name)
+            st = cur["state"] if cur and isinstance(cur.get("state"), dict) else {}
+            marks = [(t.get("page"), t.get("y0", 0)) for t in (st.get("textboxes") or []) if not t.get("native")] + [(t.get("page"), t.get("y0", 0)) for t in (st.get("shapes") or [])]
+        dates, skipped, more = quick.empty_days_until(idx, max(ds), marks)
+        note = ("%d jour%s déjà rempli%s ignoré%s" % (skipped, "s" if skipped > 1 else "", "s" if skipped > 1 else "", "s" if skipped > 1 else "")) if skipped else ""
+        if more:
+            note = (note + " · " if note else "") + "seuls les 20 plus récents sont listés (refais la commande ensuite pour la suite)"
+        if not dates:
+            return [], "Tous les jours jusqu'au %s sont déjà remplis" % max(ds).strftime("%d/%m") + (" (%s)" % note if note else ""), None
+    else:
+        ds, err = quick.parse_days(dl, today)
+        if err:
+            return None, None, err
+        dates = ds[:10]
     out = []
-    for ds in dates[:10]:
-        try:
-            d = datetime.date.fromisoformat(str(ds))
-        except ValueError:
-            continue
-        c = quick.day_courses(idx, d)
-        out.append({"date": d.isoformat(), "label": quick_label(d), "courses": c, "error": None if c else "Pas de page de journal pour le %s" % d.strftime("%d/%m")})
-    return out
+    for dd in dates:
+        c = quick.day_courses(idx, dd)
+        out.append({"date": dd.isoformat(), "label": quick_label(dd), "courses": c, "error": None if c else "Pas de page de journal pour le %s" % dd.strftime("%d/%m")})
+    return out, note, None
 
 
 def quick_label(d):
     return ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"][d.weekday()] + d.strftime(" %d/%m")
 
 
+def _days_resp(name, d):
+    days, note, err = day_info(name, d)
+    if err:
+        return jsonify(error=err), 400
+    return jsonify(days=days, note=note, doc=name)
+
+
 @app.post("/api/docs/<name>/quick-days")
 def quick_days(name):
     if not doc_file(name).exists():
         return jsonify(error="Document introuvable"), 404
-    dates, err = _dates_of(request.get_json(silent=True) or {})
-    return (jsonify(error=err), 400) if err else jsonify(days=day_info(name, dates))
+    return _days_resp(name, request.get_json(silent=True) or {})
 
 
 def _days_for(d):
     name = d.get("doc") or journal_doc()
     if not name or not doc_file(name).exists():
         return jsonify(error="Aucun journal de classe trouvé dans PDM."), 404
-    dates, err = _dates_of(d)
-    return (jsonify(error=err), 400) if err else jsonify(days=day_info(name, dates), doc=name)
+    d = {**d, "marks": None}  # sans le document ouvert : on lit le brouillon enregistré
+    return _days_resp(name, d)
 
 
 @app.post("/api/quick-days")

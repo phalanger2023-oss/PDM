@@ -62,7 +62,7 @@
   async function send() {
     const line = input.value.trim();
     if (!line) { repeat(); return; }
-    const mr = /^\/\s*rempli\b\s*(.*)$/i.exec(line);
+    const mr = /^\/\s*rempli(?:r)?\b\s*(.*)$/i.exec(line);
     if (mr) return openTable(mr[1]);
     if (!docName) return sendServer(line);
     let data;
@@ -86,8 +86,10 @@
   // ---------- /rempli : tout un jour dans un tableau ----------
   async function openTable(rest) {
     let d;
-    try { d = docName ? await post(`/api/docs/${enc(docName)}/quick-days`, { days_line: rest, today: iso(new Date()) }) : await post("/api/quick-days", { days_line: rest, today: iso(new Date()) }); } catch (e) { render([], [e.message]); return; }
+    const marks = docName ? textboxes.filter((t) => !t.native).concat(shapes).map((t) => ({ page: t.page, y: t.y0 })) : undefined; // ce qui est déjà écrit (même non enregistré)
+    try { d = docName ? await post(`/api/docs/${enc(docName)}/quick-days`, { days_line: rest, today: iso(new Date()), marks }) : await post("/api/quick-days", { days_line: rest, today: iso(new Date()) }); } catch (e) { render([], [e.message]); return; }
     closeTable(); feed.replaceChildren(); input.value = "";
+    if (!d.days.length) { render([], [], d.note); return; }
     table = document.createElement("div"); table.className = "qk-table";
     const first = [];
     d.days.forEach((day) => {
@@ -120,6 +122,7 @@
       const nx = all[all.indexOf(e.target) + 1]; if (nx) nx.focus(); else fillAll();
     });
     bar.querySelector(".qk-row").after(table);
+    if (d.note) feed.appendChild(chip("info", "info", d.note));
     if (first[0]) first[0].focus();
   }
   function closeTable() { if (table) { table.remove(); table = null; } }
@@ -168,7 +171,7 @@
     bar = document.createElement("div"); bar.id = "quickBar"; bar.hidden = true;
     bar.innerHTML = '<div class="qk-top"><span class="qk-title"></span><button type="button" class="qk-jbtn" title="Changer de journal"><span class="qk-bk"></span><b class="qk-jname">…</b></button><select class="qk-sel" hidden aria-label="Choisir le journal de classe"></select><span class="qk-grow"></span><button type="button" class="qk-ibtn qk-info" aria-label="Aide" title="Aide"></button><button type="button" class="qk-ibtn qk-x" aria-label="Fermer" title="Fermer (Échap)"></button></div>' +
       '<div class="qk-row"><input id="quickInput" type="text" autocomplete="off" spellcheck="true" lang="fr" placeholder="ven EN idioms ex 4 ; /étude MATH ; /rempli demain"><button type="button" class="qk-ibtn qk-undo" aria-label="Annuler" title="Annuler (Ctrl+Z)"></button><button type="button" class="qk-go" aria-label="Écrire" title="Écrire (Entrée)"></button></div>' +
-      '<div class="qk-feed"></div><div class="qk-help" hidden>Jour : lun… ven, hier ou 12/12 (sans jour = aujourd’hui). Puis le cours (MATH, MTH, maths… ou le n° de période) et le texte. Plusieurs cours : sépare par « ; ». Le même cours une 2e fois le même jour va à sa 2e heure. Entrée sur un champ vide recopie le dernier texte sur la 2e heure (rien pour un cours d’une heure). Jours : hier, avant-hier, demain, après-demain, +3 / -2, « ven prochain », « mar passé », « lun s+2 ». /étude [jour] CODE barre (ou rétablit) un cours annulé. /rempli [jours] ouvre un tableau pour remplir toute la journée.</div>';
+      '<div class="qk-feed"></div><div class="qk-help" hidden>Jour : lun… ven, hier ou 12/12 (sans jour = aujourd’hui). Puis le cours (MATH, MTH, maths… ou le n° de période) et le texte. Plusieurs cours : sépare par « ; ». Le même cours une 2e fois le même jour va à sa 2e heure. Entrée sur un champ vide recopie le dernier texte sur la 2e heure (rien pour un cours d’une heure). Jours : hier, avant-hier, demain, après-demain, +3 / -2, « ven prochain », « mar passé », « lun s+2 ». /étude [jour] CODE barre (ou rétablit) un cours annulé. /rempli [jours] ouvre un tableau pour remplir toute la journée ; /rempli tout ven ouvre tous les jours encore vides jusqu’à vendredi (les jours déjà remplis, même à moitié, sont ignorés).</div>';
     document.body.appendChild(bar);
     bar.querySelector(".qk-title").append(ico("bolt"), " Saisie rapide");
     bar.querySelector(".qk-bk").appendChild(ico("book"));

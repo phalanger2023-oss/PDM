@@ -102,3 +102,15 @@ def test_strike_toggle_and_day_courses(tmp_path):
     c = quick.day_courses(i, dt.date(2026, 12, 14))
     assert [(x["key"], x["rows"]) for x in c] == [("MATH", 2), ("EN", 1), ("HST", 2), ("RL", 2)], c
     assert c[0]["periods"] == [1, 2] and quick.day_courses(i, dt.date(2020, 1, 1)) is None
+
+
+def test_empty_days_until_skips_filled(tmp_path):
+    i = idx(tmp_path)
+    end = dt.date(2026, 12, 16)
+    days, skipped, more = quick.empty_days_until(i, end, [])
+    assert days == [dt.date(2026, 12, 14), dt.date(2026, 12, 15), dt.date(2026, 12, 16)] and skipped == 0 and not more
+    mon = i[dt.date(2026, 12, 14)]
+    days, skipped, _ = quick.empty_days_until(i, end, [(mon["page"], mon["top"] + 60)])  # lundi à moitié rempli (un seul texte)
+    assert dt.date(2026, 12, 14) not in days and skipped == 1 and len(days) == 2
+    assert quick.empty_days_until(i, dt.date(2026, 12, 15), [])[0] == [dt.date(2026, 12, 14), dt.date(2026, 12, 15)]
+    assert quick.empty_days_until(i, dt.date(2026, 12, 15), [], limit=1)[0] == [dt.date(2026, 12, 15)]
