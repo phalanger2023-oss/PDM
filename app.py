@@ -76,6 +76,7 @@ DOSSIERS = _UserDir(".dossiers.json")          # nom du document -> {"dossier": 
 CLE_FILE = ROOT_DOCS / ".cle_integration"        # clé secrète qui autorise DeepWell à déposer des documents (voir plus bas)
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
+ROOT_STATIC = Path(app.static_folder)
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 Mo maximum
 
 if os.environ.get("BEHIND_PROXY") == "1":
@@ -315,7 +316,7 @@ def require_login():
     if p in ("/api/integration/ping", "/api/integration/docs", "/api/integration/logo", "/api/integration/link", "/api/integration/credits",
              "/api/integration/journal", "/api/integration/quick", "/api/integration/quick-days"):  # DeepWell (de serveur à serveur) : clé secrète au lieu du cookie
         return None if _key_ok(request.remote_addr or "?") else (jsonify(error="Clé d'intégration refusée"), 401)
-    if p in ("/login", "/api/login", "/api/me", "/healthz", "/sso/callback") or p.startswith("/static/"):
+    if p in ("/login", "/api/login", "/api/me", "/healthz", "/sso/callback", "/sw.js", "/offline-manifest.json") or p.startswith("/static/"):
         return None
     if _logged_in():
         return None
@@ -831,6 +832,24 @@ def annotations_json(pdf_bytes):
 @app.get("/")
 def home():
     return send_from_directory("static", "index.html")
+
+
+@app.get("/sw.js")
+def service_worker():
+    """Mode hors ligne : le script doit être servi à la racine, et toujours revérifié (une mise à jour de PDM met à jour la copie hors ligne)."""
+    r = send_from_directory("static", "sw.js", mimetype="application/javascript", max_age=0)
+    r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
+@app.get("/offline-manifest.json")
+def offline_manifest():
+    """Les fichiers de l'application à garder pour travailler sans réseau (jamais de documents ni de données : seulement le code)."""
+    files = ["/"] + sorted("/static/" + p.relative_to(ROOT_STATIC).as_posix() for p in ROOT_STATIC.rglob("*")
+                           if p.is_file() and p.suffix in (".js", ".css", ".svg", ".html", ".woff2", ".woff", ".ttf", ".json", ".wasm", ".mjs") and p.name != "sw.js" and p.name != "login.html")
+    r = jsonify(files=files)
+    r.headers["Cache-Control"] = "no-cache"
+    return r
 
 
 @app.get("/login")

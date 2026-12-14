@@ -71,7 +71,7 @@ const lastPageKey = () => "lastpage:" + docName;
 let rememberTimer;
 function rememberPage() {
   clearTimeout(rememberTimer);
-  rememberTimer = setTimeout(() => { try { localStorage.setItem(lastPageKey(), String(curPage)); } catch (e) {} }, 500);
+  rememberTimer = setTimeout(() => { if (loading || restoring || !pages.length) return; try { localStorage.setItem(lastPageKey(), String(curPage)); } catch (e) {} }, 500); // jamais pendant le chargement : la page 1 provisoire écraserait la vraie
 }
 function restoreLastPage() {
   let n = 0;

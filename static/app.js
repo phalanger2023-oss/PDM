@@ -196,8 +196,13 @@ async function openDoc(name, pre = null, force = false) {
       data = await ar.json();
       if (!ar.ok) { fail(data.error || "Document introuvable"); setView("home"); if (typeof goHome === "function") goHome(true); return; }
     }
-    const project = pr.ok ? (await pr.json()).project : null;
+    let project = pr.ok ? (await pr.json()).project : null;
+    const local = takePending(name); // modifications faites hors ligne, jamais parties : elles reprennent si le serveur n'a pas bougé depuis
+    let resend = false;
+    if (local && local.state && Number(local.baseRev || 0) === Number(project ? project.rev : 0)) { project = { ...(project || {}), rev: local.baseRev || 0, state: local.state }; resend = true; }
+    else if (local) clearPending(name);
     await applyDocument(data, project);
+    if (resend) { pendingChange = true; flushSave(); }
     document.title = stripPdf(data.name) + " · " + APP_NAME;
     if (typeof setRoute === "function") setRoute(data.name);
   } catch (e) {
@@ -337,10 +342,14 @@ function evictCanvas(p) { // libère la mémoire de l'image d'une page éloigné
   if (pdfDoc) pdfDoc.getPage(p.num).then((pg) => pg.cleanup()).catch(() => {});
 }
 
-function limitCanvases() { // garde-fou : jamais plus de MAX_CANVAS images en mémoire
-  const ready = pages.filter((p) => p.canvasState === "ready");
-  if (ready.length <= MAX_CANVAS) return;
-  ready.sort((a, b) => distToView(b) - distToView(a)).slice(0, ready.length - MAX_CANVAS).forEach(evictCanvas);
+const MAX_PIXELS = 80e6;               // mémoire d'images : au plus ~80 millions de pixels (≈ 320 Mo) — indispensable aux forts zooms et aux petits appareils
+function limitCanvases() { // garde-fou : jamais trop d'images en mémoire (nombre ET poids)
+  const ready = pages.filter((p) => p.canvasState === "ready").sort((a, b) => distToView(b) - distToView(a)); // les plus éloignées d'abord
+  let n = ready.length, px = ready.reduce((t, p) => t + p.canvas.width * p.canvas.height, 0);
+  for (const p of ready) {
+    if (n <= 3 || (n <= MAX_CANVAS && px <= MAX_PIXELS)) break;
+    px -= p.canvas.width * p.canvas.height; n--; evictCanvas(p);
+  }
 }
 
 async function paintText(p, token) { // prépare le texte sélectionnable de la page
@@ -1984,11 +1993,13 @@ function renderSaveState() {
   const e = $("saveState");
   const texts = {
     idle: "", pending: "Enregistrement…", saving: "Enregistrement…",
-    saved: savedAt ? "Enregistré à " + hhmm(savedAt) : "Enregistré", error: "⚠ Non enregistré",
+    saved: savedAt ? "Enregistré à " + hhmm(savedAt) : "Enregistré", error: navigator.onLine === false ? "Hors ligne : gardé ici" : "⚠ Non enregistré",
   };
   e.textContent = texts[saveState] || "";
   e.className = "savestate " + saveState;
-  e.title = saveState === "error"
+  e.title = saveState === "error" && navigator.onLine === false
+    ? "Vous êtes hors ligne : vos modifications sont gardées sur cet appareil et partiront toutes seules au retour du réseau."
+    : saveState === "error"
     ? "Le serveur n'a pas pu enregistrer vos modifications. Cliquez pour réessayer."
     : "Vos modifications sont enregistrées automatiquement sur le serveur : vous pouvez fermer la page et reprendre plus tard.";
 }
@@ -2008,6 +2019,12 @@ function projectState() { // tout ce qui permet de retrouver votre travail
   p.lastPage = typeof curPage === "number" ? curPage : 1;
   return p;
 }
+
+// Hors ligne : le dernier brouillon non envoyé est gardé sur l'appareil et repart tout seul dès que le serveur répond
+const pendingKey = (n) => "pdm_pending:" + n;
+function stashPending(name, body) { try { localStorage.setItem(pendingKey(name), body); } catch (e) {} }
+function clearPending(name) { try { localStorage.removeItem(pendingKey(name)); } catch (e) {} }
+function takePending(name) { try { const t = localStorage.getItem(pendingKey(name)); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
 
 // Envoie le brouillon. keepalive = dernier envoi pendant la fermeture de la page (limité à ~64 Ko).
 // Renvoie true si l'envoi est parti.
@@ -2030,10 +2047,11 @@ function flushSave(keepalive = false) {
       if (!res.ok) throw new Error("HTTP " + res.status);
       const d = await res.json();
       projRev = d.rev; savedAt = d.saved * 1000;
+      clearPending(name);
       setSaveState(pendingChange ? "pending" : "saved");
       return true;
     } catch (e) {
-      if (name === docName) { setSaveState("error"); retryTimer = setTimeout(() => flushSave(), 6000); }
+      if (name === docName) { stashPending(name, body); setSaveState("error"); retryTimer = setTimeout(() => flushSave(), navigator.onLine === false ? 15000 : 6000); }
       return false;
     } finally {
       saving = false;
