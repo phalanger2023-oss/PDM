@@ -114,3 +114,19 @@ def test_empty_days_until_skips_filled(tmp_path):
     assert dt.date(2026, 12, 14) not in days and skipped == 1 and len(days) == 2
     assert quick.empty_days_until(i, dt.date(2026, 12, 15), [])[0] == [dt.date(2026, 12, 14), dt.date(2026, 12, 15)]
     assert quick.empty_days_until(i, dt.date(2026, 12, 15), [], limit=1)[0] == [dt.date(2026, 12, 15)]
+
+
+def test_dc_etude_is_called_etude(tmp_path):
+    p = tmp_path / "e.pdf"
+    doc = pymupdf.open(); page = doc.new_page(width=595.5, height=842.25)
+    page.insert_text((200, 46), "Jeudi 17 décembre 2026", fontsize=10)
+    for k in range(1, 4):
+        page.insert_text((255, 33 + 25 + (k - 1) * 28.6 + 8), str(k), fontsize=9)
+    page.insert_text((283, 70), "DC étude", fontsize=12)
+    page.insert_text((283, 99), "MATH", fontsize=12)
+    doc.save(str(p)); doc.close()
+    d = pymupdf.open(str(p)); i = quick.build_index(d); d.close()
+    r = quick.locate(i, dt.date(2026, 12, 17), "étude")
+    assert r["ok"] and r["rows"] == [1]
+    assert [c["key"] for c in quick.day_courses(i, dt.date(2026, 12, 17))] == ["ÉTUDE", "MATH"] or [c["key"] for c in quick.day_courses(i, dt.date(2026, 12, 17))] == ["étude".upper(), "MATH"]
+    assert not quick.locate(i, dt.date(2026, 12, 17), "DC")["ok"]

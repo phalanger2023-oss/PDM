@@ -106,6 +106,13 @@ def build_index(doc):
     return idx
 
 
+def course_token(t):
+    """Code du cours d'une ligne du journal. « DC étude » (jeudi, vendredi) s'appelle « étude », comme le mercredi."""
+    if re.match(r"^DC\s+[ée]tude\b", t.strip(), re.I):
+        return "étude"
+    return re.split(r"\s+", t, 1)[0]
+
+
 def _row_of(day, y):
     """Numéro de la période la plus proche de la hauteur y."""
     if not day["slots"]:
@@ -143,7 +150,7 @@ def locate(idx, date, key, fallback=False):
         for bb, t in day["lines"]:
             if bb[0] < 270 or SLOT.match(t) or re.match(r"^\d{2}h\d{2}", t) or "..." in t:
                 continue
-            tok = re.split(r"\s+", t, 1)[0]
+            tok = course_token(t)
             if re.match(r"^[A-Za-zÀ-ÿ0-9]{1,6}$", tok) and not tok.isdigit():
                 codes.append(tok.upper())
                 cand.append((norm(tok), bb, t))
@@ -203,7 +210,7 @@ def day_courses(idx, date):
     for bb, t in day["lines"]:
         if bb[0] < 270 or SLOT.match(t) or re.match(r"^\d{2}h\d{2}", t) or "..." in t:
             continue
-        tok = re.split(r"\s+", t, 1)[0]
+        tok = course_token(t)
         if re.match(r"^[A-Za-zÀ-ÿ0-9]{1,6}$", tok) and not tok.isdigit():
             found.append((bb[1], tok.upper(), _row_of(day, (bb[1] + bb[3]) / 2)))
     found.sort()

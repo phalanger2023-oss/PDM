@@ -31,6 +31,7 @@ RELEASES = [
             "Feuilles parallèles toujours à droite de leur page en lecture normale, miniature à côté de celle de sa page dans le panneau des pages.",
         ],
         "corrections": [
+            "Saisie rapide : « DC étude » (jeudi, vendredi) s'appelle « étude », comme le mercredi (tableau /rempli, /étude et saisie par code).",
             "Pages paysage : à l'ouverture, la page la plus large tient à l'écran (même avec le panneau des pages) et reste centrée, sans défilement de côté.",
             "Mode « Éditer le PDF » plus fiable : l'analyse du PDF est réessayée en cas d'échec passager (avant, le mode restait vide jusqu'au rechargement et pouvait faire perdre les modifications du brouillon), et elle est gardée en mémoire côté serveur pour les gros documents.",
             "Le retour à la dernière page consultée refonctionne même sur les gros documents (la page 1 provisoire du chargement n'écrase plus la vraie) ; PDM est plus léger à fort zoom (la mémoire des images de pages est limitée).",
