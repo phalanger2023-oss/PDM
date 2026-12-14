@@ -308,9 +308,10 @@ async function paintCanvas(p, token) { // dessine l'image de la page
   try {
     const page = await pdfDoc.getPage(p.num);
     if (token !== renderToken || p.canvasState !== "rendering") return;
-    const dpr = DPR(), cv = p.canvas;
+    const dpr = DPR(), cv = document.createElement("canvas"); // image neuve : l'ancienne (floue après un zoom) reste affichée jusqu'à l'échange
     cv.width = Math.floor(p.vp.width * dpr);
     cv.height = Math.floor(p.vp.height * dpr);
+    cv.style.width = p.vp.width + "px"; cv.style.height = p.vp.height + "px";
     // annotationMode DISABLE : on ne dessine pas les annotations du PDF, c'est nous qui les affichons
     p.task = page.render({
       canvasContext: cv.getContext("2d"), viewport: p.vp,
@@ -319,6 +320,7 @@ async function paintCanvas(p, token) { // dessine l'image de la page
     });
     await p.task.promise;
     if (token !== renderToken || p.canvasState !== "rendering") return;
+    p.canvas.replaceWith(cv); p.canvas = cv; // échange instantané
     p.canvasState = "ready";
     refreshCovers(p.num - 1);
     limitCanvases();
@@ -348,6 +350,7 @@ async function paintText(p, token) { // prépare le texte sélectionnable de la 
     const page = await pdfDoc.getPage(p.num);
     const content = await page.getTextContent();
     if (token !== renderToken) return;
+    p.textLayer.replaceChildren();
     await pdfjsLib.renderTextLayer({ textContentSource: content, container: p.textLayer, viewport: p.vp }).promise;
     p.textState = "ready";
   } catch (e) { p.textState = "empty"; }
@@ -448,7 +451,7 @@ async function renderPages(initial = false) {
     div.append(hlLayer, textLayer, shapeSvg, tbLayer, shUi, noteLayer);
     viewer.appendChild(div);
 
-    const p = { num: n, div, canvas, vp, hlLayer, textLayer, shapeSvg, tbLayer, shUi, noteLayer,
+    const p = { num: n, pdfPage: page, div, canvas, vp, hlLayer, textLayer, shapeSvg, tbLayer, shUi, noteLayer,
                 canvasState: "empty", textState: "empty", task: null };
     pages.push(p);
     div.addEventListener("click", (ev) => onPageClick(ev, n - 1));
@@ -469,13 +472,35 @@ async function renderPages(initial = false) {
   if (typeof onPagesRendered === "function") onPagesRendered(initial); // navigation : miniatures, recherche...
 }
 
+/** Changement d'échelle SUR PLACE : on redimensionne les pages existantes (l'ancienne image reste affichée, un peu floue) et on dessine
+ *  l'image nette en arrière-plan, puis on l'échange. Rien n'est vidé ni reconstruit : pas de page blanche, pas de rechargement. */
+function rezoomInPlace() {
+  const token = ++renderToken;
+  teardownPages();
+  const ratio = window.scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight);
+  for (const p of pages) {
+    const vp = p.pdfPage.getViewport({ scale: SCALE });
+    p.vp = vp;
+    p.div.style.setProperty("--scale-factor", SCALE);
+    p.div.style.width = vp.width + "px"; p.div.style.height = vp.height + "px";
+    p.canvas.style.width = vp.width + "px"; p.canvas.style.height = vp.height + "px"; // l'image actuelle est simplement étirée en attendant la nette
+    p.shapeSvg.setAttribute("width", vp.width); p.shapeSvg.setAttribute("height", vp.height);
+    p.canvasState = "empty"; p.task = null;
+    p.textLayer.replaceChildren(); p.textState = "empty";
+  }
+  redraw();
+  window.scrollTo(0, ratio * Math.max(0, document.documentElement.scrollHeight - innerHeight));
+  updateVisible();
+  textReady = backgroundText(token);
+}
 function setZoom(v) {
   SCALE = v; prefs.zoom = v; savePrefs();
   try { if (docName) localStorage.setItem("lastzoom:" + docName, String(v)); } catch (e) {}
+  if (pdfDoc && pages.length === pdfDoc.numPages && pages.every((p) => p.pdfPage) && renderDepth === 0) { rezoomInPlace(); return Promise.resolve(); }
   return renderPages();
 }
-$("zoomIn").addEventListener("click", () => { const base = zoomTarget || SCALE, v = ZOOM_STEPS.find((z) => z > base + 0.01); if (v) zoomBy(v / base); });
-$("zoomOut").addEventListener("click", () => { const base = zoomTarget || SCALE, v = [...ZOOM_STEPS].reverse().find((z) => z < base - 0.01); if (v) zoomBy(v / base); });
+$("zoomIn").addEventListener("click", () => { const base = zoomTarget || SCALE, v = ZOOM_STEPS.find((z) => z > base + 0.01); if (v) zoomBy(v / base, undefined, undefined, true); });
+$("zoomOut").addEventListener("click", () => { const base = zoomTarget || SCALE, v = [...ZOOM_STEPS].reverse().find((z) => z < base - 0.01); if (v) zoomBy(v / base, undefined, undefined, true); });
 
 // ====================== 3. Surligner ======================
 /** Fusionne les rectangles d'une sélection : le navigateur en donne plusieurs (span + texte) par ligne, ce qui superposait les couleurs et assombrissait le surlignage. */
@@ -2354,15 +2379,16 @@ $("sDup").addEventListener("click", duplicateElement);
 let zoomTarget = null, zoomTimer = null;
 /** Zoom fluide : pendant le geste, la page est simplement agrandie à l'écran (transformation, sans rien redessiner) ; le vrai rendu net n'est refait qu'une fois le geste fini. */
 let zoomAnchor = null;
-function zoomBy(factor, cx = innerWidth / 2, cy = innerHeight / 2) {
+function zoomBy(factor, cx = innerWidth / 2, cy = innerHeight / 2, animate = false) {
   zoomTarget = clamp((zoomTarget || SCALE) * factor, 0.4, 4);
   const view = $("viewer"), rect = view.getBoundingClientRect(), f = zoomTarget / SCALE;
   if (!view.dataset.zoomOrigin) { view.dataset.zoomOrigin = `${cx - rect.left}px ${cy - rect.top}px`; zoomAnchor = { cx, cy }; } // le point sous le doigt / curseur reste en place pendant tout le geste
+  view.style.transition = animate ? "transform .16s ease-out" : ""; // boutons + / − : agrandissement progressif ; molette et doigts : suivent le geste
   view.style.transformOrigin = view.dataset.zoomOrigin; view.style.transform = `scale(${f})`; view.style.willChange = "transform";
   clearTimeout(zoomTimer);
   zoomTimer = setTimeout(async () => {
     const v = Math.round(zoomTarget * 100) / 100; zoomTarget = null;
-    const end = () => { view.style.transform = ""; view.style.transformOrigin = ""; view.style.willChange = ""; delete view.dataset.zoomOrigin; };
+    const end = () => { view.style.transition = ""; view.style.transform = ""; view.style.transformOrigin = ""; view.style.willChange = ""; delete view.dataset.zoomOrigin; };
     if (Math.abs(v - SCALE) < 0.01) return end();
     // le point sous le curseur (ou le centre) reste exactement au même endroit de l'écran, en vertical comme en horizontal
     const an = zoomAnchor || { cx: innerWidth / 2, cy: innerHeight / 2 };
@@ -2375,7 +2401,7 @@ function zoomBy(factor, cx = innerWidth / 2, cy = innerHeight / 2) {
     const r1 = pages[pi].div.getBoundingClientRect();
     window.scrollTo(window.scrollX + (r1.left + fx * r1.width - an.cx), window.scrollY + (r1.top + fy * r1.height - an.cy));
     zoomAnchor = null;
-  }, 220);
+  }, animate ? 190 : 140);
 }
 window.addEventListener("wheel", (e) => {
   if (!e.ctrlKey || document.body.dataset.view !== "doc") return;
