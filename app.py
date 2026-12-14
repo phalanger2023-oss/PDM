@@ -955,6 +955,47 @@ def api_me():
     return jsonify(auth=AUTH_ENABLED, logged=(not AUTH_ENABLED) or _logged_in(), days=SESSION_DAYS, sso=bool(d), name=(d or {}).get("name", ""))
 
 
+# ---- Mises à jour depuis la console (« /update all ») : PDM relaie, de serveur à serveur, vers les routes de déploiement de DeepWell.
+# Réservé au compte administrateur ; DeepWell vérifie lui-même (clé d'intégration + il doit être le PROPRIÉTAIRE) et fait la sauvegarde avant chaque mise à jour.
+def _dw_deploy(path, body=None):
+    import urllib.request, urllib.error
+    d, base = _dw_session(), deepwell_url()
+    if not d or d.get("role") != "admin" or not base:
+        return jsonify(error="commande inconnue"), 404
+    sep = "&" if "?" in path else "?"
+    url = f"{base}/api/integration/deploy{path}{sep}user_id={quote(str(d['id']))}"
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET",
+                                 headers={"X-PDM-Key": integration_key(), "X-DW": "1", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=150) as r:
+            return jsonify(json.loads(r.read() or b"{}"))
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read()).get("error", "")
+        except Exception:
+            msg = ""
+        return jsonify(error=msg or f"DeepWell a refusé (code {e.code})"), (e.code if e.code in (400, 403, 409, 503, 500) else 502)
+    except Exception:
+        return jsonify(error="DeepWell injoignable"), 502
+
+
+@app.get("/api/dwdeploy/status")
+def dwdeploy_status():
+    return _dw_deploy("/status")
+
+
+@app.get("/api/dwdeploy/jobs/<int:jid>")
+def dwdeploy_job(jid):
+    return _dw_deploy(f"/jobs/{jid}")
+
+
+@app.post("/api/dwdeploy/request")
+def dwdeploy_request():
+    b = request.get_json(silent=True) or {}
+    return _dw_deploy("/request", {"app": str(b.get("app") or ""), "action": "auto"})
+
+
 @app.get("/api/releases")
 def api_releases():
     return jsonify(version=VERSION, releases=RELEASES)
