@@ -123,27 +123,40 @@ def layout(paras, width, size, resolve):
             for w in re.findall(r"\s+|\S+", run.get("t", "")):
                 toks.append((w, run))
         state = {"cur": [], "w": 0.0}
+        # liste (« • mot », « 1. mot ») : les lignes suivantes d'un paragraphe replié retombent sous le texte, pas sous la puce
+        first = para[0].get("t", "") if para else ""
+        lm = re.match(r"^( *(?:[•–]|\d{1,3}[.)]) )", first)
+        hang = 0.0
+        if lm and len(first) > len(lm.group(1)):
+            hang = sum(resolve({**para[0], "t": ch}).length(ch, size) for ch in lm.group(1))
+            if hang > width * 0.6:
+                hang = 0.0
+        state["hang"] = hang
+        state["base"] = 0
 
         def push():
-            while state["cur"] and state["cur"][-1][0].isspace():
+            while len(state["cur"]) > state["base"] and state["cur"][-1][0].isspace():
                 state["w"] -= state["cur"][-1][2]
                 state["cur"].pop()
             lines.append((state["cur"], state["w"]))
-            state["cur"], state["w"] = [], 0.0
+            if state["hang"] and para:
+                r0 = para[0]; state["cur"] = [(" ", r0, state["hang"], resolve({**r0, "t": " "}))]; state["w"] = state["hang"]; state["base"] = 1
+            else:
+                state["cur"], state["w"] = [], 0.0
 
         for w, run in toks:
             sp = resolve({**run, "t": w})
             wl = sp.length(w, size)
             if w.isspace():
-                if state["cur"]:
+                if len(state["cur"]) > state["base"]:
                     state["cur"].append((w, run, wl, sp)); state["w"] += wl
                 continue
-            if state["cur"] and state["w"] + wl > width + 0.01:
+            if len(state["cur"]) > state["base"] and state["w"] + wl > width + 0.01:
                 push()
             if wl > width:  # mot plus long que la ligne : on le coupe
                 for ch in w:
                     cw = sp.length(ch, size)
-                    if state["cur"] and state["w"] + cw > width:
+                    if len(state["cur"]) > state["base"] and state["w"] + cw > width:
                         push()
                     state["cur"].append((ch, run, cw, sp)); state["w"] += cw
             else:
