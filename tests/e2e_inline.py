@@ -9,7 +9,7 @@ d.save('/tmp/pdmdocs/Test.pdf')
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1366, 'height': 768}); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.goto(B); fresh(); pg.evaluate("localStorage.removeItem('pdm.prefs')"); open_doc(pg); pg.wait_for_timeout(500)
+    pg.goto(B); fresh(); pg.evaluate("localStorage.removeItem('pdm.prefs')"); open_doc(pg); pg.evaluate('setZoom(1.5)'); pg.wait_for_timeout(800)
     pg.evaluate("prefs.sheetMode = 'side'; savePrefs()")
     pg.evaluate("addSheet(2, 'blank', 'side')"); pg.wait_for_timeout(2500)
     pg.evaluate("exitSheetView()"); pg.wait_for_timeout(800)
