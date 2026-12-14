@@ -13,6 +13,9 @@ const PALETTES = {
   foret:   { label: "Forêt",   light: { bg: "#eff3ed", surface: "#fcfdfb", text: "#2b392c" }, dark: { bg: "#131913", surface: "#1b221b", text: "#e0e9de" } },
 };
 
+// Mode Noël : couleurs de l'interface (crème chaud et sapin foncé), tant qu'aucune palette ni couleur n'a été choisie
+const XMAS = { light: { bg: "#f6efe7", surface: "#fffcf8", text: "#3b2f2a" }, dark: { bg: "#13211a", surface: "#1b2d24", text: "#efe9e1" } };
+
 function luminance(hex) { // 0 = noir, 1 = blanc
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -46,22 +49,23 @@ function applyAppearance(p) {
   const dark = isDarkNow(theme);
 
   const key = PALETTES[p.palette] ? p.palette : "notion";
-  const base = (dark ? PALETTES[key].dark : PALETTES[key].light);
   const black = theme === "black"; // « Noir profond » : vrai noir, les palettes ne changent pas ses fonds
+  const xmasUI = !!xmas && key === "notion" && !black;   // palette de Noël seulement sur la palette par défaut
+  const base = xmasUI ? (dark ? XMAS.dark : XMAS.light) : (dark ? PALETTES[key].dark : PALETTES[key].light);
   const bg = isHex(p.bg) ? p.bg : (black ? "#000000" : base.bg);
   const surface = isHex(p.surface) ? p.surface : (black ? "#141414" : base.surface);
-  const customBase = (!black && key !== "notion") || isHex(p.bg) || isHex(p.surface);
+  const customBase = (!black && key !== "notion") || xmasUI || isHex(p.bg) || isHex(p.surface);
 
   const set = (k, v) => (v ? root.style.setProperty(k, v) : root.style.removeProperty(k));
   // Palette « Notion » sans personnalisation : on laisse les couleurs de style.css (une seule source)
   set("--bg", customBase ? bg : null);
   set("--surface", customBase ? surface : null);
-  set("--text", key !== "notion" ? base.text : null);
+  set("--text", key !== "notion" || xmasUI ? base.text : null);
 
   // Accent : celui choisi, sinon la couleur du texte de la palette (monochrome, comme Notion)
   let accent = null;
   if (isHex(p.accent)) accent = p.accent;
-  else if (xmas) accent = "#cf3b31";   // rouge de Noël tant qu'aucun accent n'est choisi
+  else if (xmas) accent = dark ? "#ef6a60" : "#cf3b31";   // rouge de Noël tant qu'aucun accent n'est choisi
   else if (key !== "notion") accent = base.text;
   set("--accent", accent);
   set("--accent-contrast", accent ? contrastOn(accent) : null);
