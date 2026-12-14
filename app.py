@@ -1695,14 +1695,35 @@ def journal_doc():
     return cands[0].name if cands else None
 
 
+def journal_info(set_doc=None):
+    """Le journal actuel + la liste des PDF parmi lesquels choisir (les « JDC » / « journal » d'abord)."""
+    if set_doc:
+        if not doc_file(set_doc).exists():
+            return None
+        PROJECTS.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(PROJECTS / ".journal.json", {"doc": clean_name(set_doc)})
+    files = sorted((x for x in DOCS.glob("*.pdf")), key=lambda x: (not re.search(r"jdc|journal", x.name, re.I), -x.stat().st_mtime))
+    return {"doc": journal_doc(), "docs": [x.name for x in files][:80]}
+
+
+@app.get("/api/journal")
+def journal_get():
+    return jsonify(journal_info())
+
+
 @app.put("/api/journal")
 def journal_put():
-    name = str((request.get_json(silent=True) or {}).get("doc") or "")
-    if not name or not doc_file(name).exists():
-        return jsonify(error="Document introuvable"), 404
-    PROJECTS.mkdir(parents=True, exist_ok=True)
-    write_json_atomic(PROJECTS / ".journal.json", {"doc": clean_name(name)})
-    return jsonify(doc=clean_name(name))
+    info = journal_info(str((request.get_json(silent=True) or {}).get("doc") or ""))
+    return (jsonify(info), 200) if info else (jsonify(error="Document introuvable"), 404)
+
+
+@app.post("/api/integration/journal")
+def integration_journal():
+    d = request.get_json(silent=True) or {}
+    if d.get("user_id"):
+        g.docs_dir = space_for(d.get("user_id"), d.get("user_role"))
+    info = journal_info(str(d.get("doc") or "") or None)
+    return (jsonify(info), 200) if info else (jsonify(error="Document introuvable"), 404)
 
 
 def run_quick(line, today_s, doc=None):

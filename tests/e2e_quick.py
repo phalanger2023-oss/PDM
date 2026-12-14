@@ -58,6 +58,14 @@ with sync_playwright() as p:
     pg.fill('#quickInput', '15/12/2026 P90 truc'); pg.keyboard.press('Enter'); pg.wait_for_timeout(600)
     assert 'P90' in pg.inner_text('.qk-msg')
     assert len(json.load(urllib.request.urlopen(B + '/api/docs/Journal.pdf/project'))['project']['state']['textboxes']) == n
+    assert pg.inner_text('.qk-jname') == 'Journal'
+    import shutil; shutil.copy(os.path.join(D, 'Journal.pdf'), os.path.join(D, 'JDC 2.pdf'))
+    pg.click('.qk-x'); pg.keyboard.press('Alt+j'); pg.click('.qk-chg')
+    opts = pg.locator('.qk-sel option').all_inner_texts(); assert 'JDC 2' in opts and 'Journal' in opts, opts
+    pg.select_option('.qk-sel', 'JDC 2.pdf'); pg.wait_for_selector('.qk-jname:has-text("JDC 2")', timeout=5000)
+    assert json.load(urllib.request.urlopen(B + '/api/journal'))['doc'] == 'JDC 2.pdf'
+    os.remove(os.path.join(D, 'JDC 2.pdf'))
+    assert json.load(urllib.request.urlopen(B + '/api/journal'))['doc'] in ('Journal.pdf', None)  # fichier disparu : retour au journal trouvé par son nom
     open_doc(pg, 'Journal.pdf'); pg.wait_for_timeout(500)
     assert pg.evaluate("textboxes.length") == n
     br.close()

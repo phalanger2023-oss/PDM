@@ -69,7 +69,7 @@
       if (!res.ok) { bad.push(res.error + (res.codes && res.codes.length ? " — codes ce jour : " + res.codes.join(", ") : "")); return; }
       put(res, it.text); lastPage = res.page; ok.push(short(res.date) + " " + String(it.key).toUpperCase());
     });
-    if (ok.length) { markDirty(); redraw(); goToPage(lastPage); fetch("/api/journal", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ doc: docName }) }).catch(() => {}); }
+    if (ok.length) { markDirty(); redraw(); goToPage(lastPage); fetch("/api/journal", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ doc: docName }) }).then(() => loadJournal()).catch(() => {}); }
     if (!bad.length) input.value = "";
     show((ok.length ? "✓ " + ok.join(" · ") : "") + (bad.length ? (ok.length ? "  ✗ " : "✗ ") + bad.join(" ; ") : ""), !!bad.length);
   }
@@ -87,20 +87,36 @@
 
   function build() {
     bar = document.createElement("div"); bar.id = "quickBar"; bar.hidden = true;
-    bar.innerHTML = '<div class="qk-row"><input id="quickInput" type="text" autocomplete="off" spellcheck="true" lang="fr" placeholder="ven EN idioms ex 4 ; MATH test géométrie"><button type="button" class="qk-go">Écrire</button><button type="button" class="qk-undo" title="Annuler (Ctrl+Z)">↩</button><button type="button" class="qk-x" aria-label="Fermer">✕</button></div><div class="qk-msg"></div><div class="qk-help">Jour (lun… ven, hier, 12/12) puis CODE ou n° de période + texte ; plusieurs : sépare par « ; ». Sans jour = aujourd’hui.</div>';
+    bar.innerHTML = '<div class="qk-row"><input id="quickInput" type="text" autocomplete="off" spellcheck="true" lang="fr" placeholder="ven EN idioms ex 4 ; MATH test géométrie"><button type="button" class="qk-go">Écrire</button><button type="button" class="qk-undo" title="Annuler (Ctrl+Z)">↩</button><button type="button" class="qk-x" aria-label="Fermer">✕</button></div><div class="qk-jr"><span>Journal : <b class="qk-jname">…</b></span> <button type="button" class="qk-chg">Changer</button><select class="qk-sel" hidden aria-label="Choisir le journal de classe"></select></div><div class="qk-msg"></div><div class="qk-help">Jour (lun… ven, hier, 12/12) puis CODE ou n° de période + texte ; plusieurs : sépare par « ; ». Sans jour = aujourd’hui.</div>';
     document.body.appendChild(bar);
     input = bar.querySelector("#quickInput"); msg = bar.querySelector(".qk-msg");
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } else if (e.key === "Escape") toggle(false); e.stopPropagation(); });
     bar.querySelector(".qk-go").addEventListener("click", send);
     bar.querySelector(".qk-undo").addEventListener("click", () => { const u = document.getElementById("undo"); if (u && !u.disabled) u.click(); });
     bar.querySelector(".qk-x").addEventListener("click", () => toggle(false));
+    wireJournal();
+  }
+  let jinfo = null;
+  async function loadJournal(set) {
+    try {
+      const r = await fetch("/api/journal", set ? { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ doc: set }) } : undefined);
+      jinfo = await r.json(); if (!r.ok) { show(jinfo.error || "Échec", true); return; }
+    } catch (e) { return; }
+    bar.querySelector(".qk-jname").textContent = jinfo.doc ? jinfo.doc.replace(/\.pdf$/i, "") : "aucun (choisis-en un)";
+    const sel = bar.querySelector(".qk-sel"); sel.replaceChildren();
+    (jinfo.docs || []).forEach((n) => { const o = document.createElement("option"); o.value = n; o.textContent = n.replace(/\.pdf$/i, ""); if (n === jinfo.doc) o.selected = true; sel.appendChild(o); });
+  }
+  function wireJournal() {
+    const sel = bar.querySelector(".qk-sel"), chg = bar.querySelector(".qk-chg");
+    chg.addEventListener("click", () => { sel.hidden = !sel.hidden; if (!sel.hidden) sel.focus(); });
+    sel.addEventListener("change", async () => { await loadJournal(sel.value); sel.hidden = true; show("✓ Journal changé : " + sel.value.replace(/\.pdf$/i, ""), false); input.focus(); });
   }
   function toggle(on) {
     if (!bar) build();
     const open = on === undefined ? bar.hidden : on;
     bar.hidden = !open;
     const b = document.getElementById("quickBtn"); if (b) b.setAttribute("aria-pressed", String(open));
-    if (open) input.focus();
+    if (open) { input.focus(); loadJournal(); }
   }
   window.quickEntryParse = parse; // pour les tests
   document.getElementById("quickBtn")?.addEventListener("click", () => toggle());
