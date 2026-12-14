@@ -16,7 +16,7 @@ with sync_playwright() as p:
     st = lambda pg: pg.evaluate("document.documentElement.dataset.xmas || ''")
     acc = lambda pg: pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
     pg = page('2026-12-14T10:00:00'); assert st(pg) == 'snow' and acc(pg).lower() == '#cf3b31', (st(pg), acc(pg))   # auto en décembre
-    assert pg.evaluate("getComputedStyle(document.documentElement,'::before').height") == '9px'
+    assert pg.evaluate("getComputedStyle(document.documentElement,'::before').height") == '22px'
     pg.screenshot(path='/tmp/xmas.png')
     assert st(page('2026-07-10T10:00:00')) == ''                                                                   # auto hors saison
     assert st(page('2027-01-05T10:00:00')) == 'snow' and st(page('2027-01-07T10:00:00')) == ''
