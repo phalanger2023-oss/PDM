@@ -247,9 +247,12 @@ async function applyDocument(data, project) {
   pdfDoc = await pdfjsLib.getDocument(`/api/docs/${enc(docName)}/pdf?t=${Date.now()}`).promise;
   let savedZoom = 0; try { savedZoom = Number(localStorage.getItem("lastzoom:" + docName)) || 0; } catch (e) {}
   if (savedZoom >= 0.5 && savedZoom <= 3) SCALE = savedZoom; // le zoom retrouvé comme on l'avait laissé sur ce document
-  else if (innerWidth < 900) { // petit écran : on ajuste d'emblée la page à la largeur disponible
-    const p1 = await pdfDoc.getPage(1);
-    SCALE = clamp((viewer.clientWidth - 24) / p1.getViewport({ scale: 1 }).width, 0.5, 3);
+  else { // pas de zoom mémorisé : la page la plus large (une page paysage, par exemple) doit tenir à l'écran, donc rester centrée
+    let widest = 0;
+    for (let i = 1; i <= Math.min(pdfDoc.numPages, 30); i++) widest = Math.max(widest, (await pdfDoc.getPage(i)).getViewport({ scale: 1 }).width);
+    const avail = innerWidth - Math.max(parseFloat(getComputedStyle(viewer).marginLeft) || 0, innerWidth >= 900 ? 118 : 0) - 40; // 118 px : place du panneau des pages
+    const fit = clamp(avail / Math.max(1, widest), 0.5, 3);
+    SCALE = innerWidth < 900 ? fit : Math.min(SCALE, fit);
   }
   await renderPages(true);
   if (st && ((st.natives || []).length || (st.nimages || []).length)) { // modifications du contenu du PDF à retrouver

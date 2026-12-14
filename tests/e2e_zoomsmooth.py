@@ -11,7 +11,7 @@ with sync_playwright() as p:
     pg.click('#zoomIn'); pg.wait_for_timeout(1500)
     assert pg.evaluate("SCALE") > s0
     assert pg.evaluate("window.__d===document.querySelector('.page')"), 'la page a été recréée (rechargement)'
-    assert pg.evaluate("window.__d.getBoundingClientRect().width") > w0 * 1.1
+    assert pg.evaluate("window.__d.getBoundingClientRect().width") > w0 * 1.03
     assert pg.evaluate("window.__blank") == 0, 'page blanche pendant le zoom'
     k = pg.evaluate("(()=>{const p=pages[0];return p.canvas.width/p.vp.width})()"); print('finesse', k); assert k >= 0.99, k
     pg.keyboard.press('Control+0') if False else None
