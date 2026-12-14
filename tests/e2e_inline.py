@@ -1,4 +1,4 @@
-"""Réglage « Côte à côte » : en lecture normale (hors vue feuille), la feuille est à droite de sa page."""
+"""Lecture normale (hors vue feuille) : la feuille est rangée DERRIÈRE sa page, un peu vers la droite, en transparence ; un clic dessus l'ouvre."""
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from pdmh import *
@@ -18,9 +18,16 @@ with sync_playwright() as p:
     r = pg.evaluate("pages.map((p,i)=>{const b=p.div.getBoundingClientRect(); return [i+1, Math.round(b.left), Math.round(b.top)]})"); print(r, pg.evaluate("document.body.className"))
     assert not pg.evaluate("!!sheetView")
     print(pg.evaluate("[prefs.sheetMode, JSON.stringify(docMeta.sheets), document.body.className, innerWidth]"))
-    sh = [x for x in r if x[0] == 3][0]; par = [x for x in r if x[0] == 2][0]
-    assert sh[1] > par[1] + 300 and abs(sh[2] - par[2]) < 3, r
+    chk = lambda: pg.evaluate("""(()=>{const a=pages[1].div.getBoundingClientRect(), b=pages[2].div.getBoundingClientRect(), cs=getComputedStyle(pages[2].div);
+      return {dx:Math.round(b.left-a.left), dy:Math.round(b.top-a.top), op:+cs.opacity, peek:pages[2].div.classList.contains('sh-peek'), top:document.elementFromPoint(a.left+a.width/2,a.top+a.height/2)===pages[1].div||pages[1].div.contains(document.elementFromPoint(a.left+a.width/2,a.top+a.height/2))}})()""")
+    pg.evaluate("window.scrollTo(0, pages[1].div.offsetTop-20)"); pg.wait_for_timeout(400); c = chk(); print(c)
+    assert c['peek'] and 20 < c['dx'] < 120 and 0 <= c['dy'] < 40 and c['op'] < 0.8 and c['top'], c   # derrière, un peu à droite, transparente
     pg.evaluate("prefs.sheetMode = 'focus'; savePrefs(); applyPrefs()"); pg.wait_for_timeout(500)
-    r2 = pg.evaluate("pages.map((p,i)=>{const b=p.div.getBoundingClientRect(); return [i+1, Math.round(b.left), Math.round(b.top)]})")
-    assert r2[2][1] > r2[1][1] + 300 and abs(r2[2][2] - r2[1][2]) < 3, r2  # même avec « Feuille seule » : la feuille reste à droite en lecture normale
+    c = chk(); assert c['peek'] and 20 < c['dx'] < 120, c     # même avec « Feuille seule »
+    # un clic sur la partie qui dépasse ouvre la feuille
+    bb = pg.evaluate("(()=>{const b=pages[2].div.getBoundingClientRect(); return [b.right-8, b.top+200]})()")
+    pg.evaluate("window.scrollTo(0, pages[1].div.offsetTop-20)"); pg.wait_for_timeout(400)
+    bb = pg.evaluate("(()=>{const b=pages[2].div.getBoundingClientRect(); return [b.right-8, b.top+200]})()")
+    pg.mouse.click(bb[0], bb[1]); pg.wait_for_timeout(1500)
+    assert pg.evaluate("!!sheetView && sheetView.parent === 2"), 'le clic sur la feuille doit l\'ouvrir'
     print('erreurs', errs); assert not errs; print('OK')

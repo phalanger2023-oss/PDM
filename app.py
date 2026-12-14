@@ -1959,19 +1959,45 @@ def integration_quick():
     return jsonify(out), code
 
 
+_CONTENT_CACHE = {}  # analyse du PDF gardée en mémoire (clé : fichier + date + taille) : rouvrir le mode « Éditer » est instantané
+
+
 @app.get("/api/docs/<name>/content")
 def doc_content(name):
-    """Le contenu natif du PDF : paragraphes de texte et images, page par page."""
+    """Le contenu natif du PDF : paragraphes de texte et images, page par page.
+    Une page qui résiste à l'analyse (PDF abîmé, scan étrange) est laissée vide au lieu de faire échouer tout le document."""
     p = doc_file(name)
     if not p.exists():
         return jsonify(error="Document introuvable"), 404
-    doc = pymupdf.open(stream=p.read_bytes(), filetype="pdf")
-    usage = pe.image_usage(doc)
-    pages = []
-    for page in doc:
-        blocks = pe.read_blocks(page)
-        pages.append({"blocks": blocks, "images": pe.read_images(page, usage), "graphics": pe.read_graphics(page, blocks)})
-    doc.close()
+    st = p.stat()
+    key = (str(p), st.st_mtime_ns, st.st_size)
+    hit = _CONTENT_CACHE.get(key)
+    if hit is not None:
+        return jsonify(pages=hit)
+    try:
+        doc = pymupdf.open(stream=p.read_bytes(), filetype="pdf")
+    except Exception:
+        return jsonify(error="Ce PDF ne peut pas être analysé (fichier illisible)."), 422
+    try:
+        try:
+            usage = pe.image_usage(doc)
+        except Exception:
+            usage = {}
+        pages = []
+        for page in doc:
+            try:
+                blocks = pe.read_blocks(page)
+                entry = {"blocks": blocks, "images": pe.read_images(page, usage), "graphics": pe.read_graphics(page, blocks)}
+            except Exception:
+                entry = {"blocks": [], "images": [], "graphics": []}
+            pages.append(entry)
+    finally:
+        doc.close()
+    for k in [k for k in _CONTENT_CACHE if k[0] == key[0]]:
+        _CONTENT_CACHE.pop(k, None)
+    if len(_CONTENT_CACHE) >= 6:
+        _CONTENT_CACHE.pop(next(iter(_CONTENT_CACHE)))
+    _CONTENT_CACHE[key] = pages
     return jsonify(pages=pages)
 
 

@@ -28,18 +28,26 @@ async function setSheetBg(parent, bg) {
 }
 
 // ---------- Affichage ----------
-// Hors vue feuille, chaque feuille s'affiche TOUJOURS à droite de sa page (et non en dessous, à la suite des pages) ; le réglage « Affichage d'une feuille » ne règle que l'ouverture de la vue feuille
+// Hors vue feuille, chaque feuille se range DERRIÈRE sa page, décalée un peu vers la droite et en transparence (comme une feuille qui dépasse) ;
+// un clic sur la partie qui dépasse (ou la touche S) l'ouvre dans la vue feuille. Plusieurs feuilles : chacune un cran plus loin.
 function layoutInlineSheets() {
   const on = !sheetView && (docMeta.sheets || []).length > 0 && !document.body.classList.contains("phone") && innerWidth >= 900;
   document.body.classList.toggle("sheet-inline", on);
   let row = 0;
   pages.forEach((p, i) => {
     const n = i + 1;
-    if (!on) { p.div.style.gridRow = p.div.style.gridColumn = ""; return; }
-    if (isSheet(n)) { p.div.style.gridRow = String(row); p.div.style.gridColumn = String(2 + Math.max(0, sheetsOf(mainOf(n)).indexOf(n))); }
-    else { row++; p.div.style.gridRow = String(row); p.div.style.gridColumn = "1"; }
+    if (!on) { p.div.style.gridRow = p.div.style.gridColumn = ""; p.div.style.removeProperty("--k"); p.div.classList.remove("sh-peek"); return; }
+    if (isSheet(n)) {
+      p.div.style.gridRow = String(row); p.div.style.gridColumn = "1";
+      p.div.style.setProperty("--k", String(1 + Math.max(0, sheetsOf(mainOf(n)).indexOf(n))));
+      p.div.classList.add("sh-peek");
+    } else { row++; p.div.style.gridRow = String(row); p.div.style.gridColumn = "1"; p.div.classList.remove("sh-peek"); }
   });
 }
+viewer.addEventListener("click", (e) => { // la partie visible d'une feuille rangée derrière sa page : un clic l'ouvre
+  const d = e.target.closest?.(".page.sh-peek"); if (!d) return;
+  const n = pages.findIndex((p) => p.div === d) + 1; if (n) sheetNav(n);
+});
 // Panneau des pages (P) : la miniature d'une feuille se place à côté de celle de sa page, pas en dessous
 function layoutThumbRows() {
   const box = document.getElementById("thumbs"); if (!box) return;

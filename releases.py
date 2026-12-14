@@ -10,6 +10,7 @@ RELEASES = [
     {
         "version": "2.0.0", "date": "2026-12-13",
         "nouveautes": [
+            "Feuilles parallèles : quand elles ne sont pas affichées, elles se rangent derrière leur page, un peu vers la droite et en transparence ; un clic sur la partie qui dépasse (ou la touche S) ouvre la feuille.",
             "Mode hors ligne : PDM et les documents déjà ouverts se rouvrent sans réseau ; vos modifications sont gardées sur l'appareil (« Hors ligne : gardé ici ») et partent toutes seules au retour du réseau.",
             "Zoom fluide : l'agrandissement est progressif et la page ne se recharge plus (plus de flash blanc) ; l'image nette remplace l'ancienne d'un coup, et la position reste centrée sur le point visé.",
             "Saisie rapide (bouton éclair ou Alt+J) pour un journal de classe : tape par exemple « ven EN idioms ex 4 ; MATH test géométrie » et chaque texte s'écrit tout seul au bon jour et à côté du bon cours (périodes doubles comprises). Jour : lun… ven, hier, 12/12 ; sans jour = aujourd'hui. Un numéro de période marche aussi, et rien n'est codé en dur : PDM lit les codes déjà écrits dans la page. Le raccourci Alt+J marche partout dans PDM, même sans ouvrir le document : le texte est alors écrit directement dans ton journal de classe (le dernier utilisé avec la saisie rapide), et DeepWell peut aussi l'envoyer. La barre affiche le journal utilisé (clique dessus pour en choisir un autre). Si tu saisis un même cours une 2e fois le même jour, le texte passe à sa 2e heure ; Entrée sur un champ vide recopie le dernier texte sur la 2e heure (rien pour un cours d'une heure). Jours : hier, avant-hier, demain, après-demain, +3 / -2, « ven prochain », « mar passé », « lun s+2 ». « /étude ven EN » barre (ou rétablit) un cours annulé, et « /rempli demain » ouvre un tableau pour remplir toute une journée (une ligne par période) ; « /rempli tout ven » ouvre d'un coup tous les jours encore vides jusqu'à vendredi, en ignorant ceux déjà remplis, même à moitié. La barre suit ta couleur d'accent personnalisée.",
@@ -29,6 +30,7 @@ RELEASES = [
             "Feuilles parallèles toujours à droite de leur page en lecture normale, miniature à côté de celle de sa page dans le panneau des pages.",
         ],
         "corrections": [
+            "Mode « Éditer le PDF » plus fiable : l'analyse du PDF est réessayée en cas d'échec passager (avant, le mode restait vide jusqu'au rechargement et pouvait faire perdre les modifications du brouillon), et elle est gardée en mémoire côté serveur pour les gros documents.",
             "Le retour à la dernière page consultée refonctionne même sur les gros documents (la page 1 provisoire du chargement n'écrase plus la vraie) ; PDM est plus léger à fort zoom (la mémoire des images de pages est limitée).",
         ],
     },

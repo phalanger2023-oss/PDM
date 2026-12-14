@@ -219,7 +219,7 @@ function closeDocState() {
   pendingChange = false;
   teardownPages();
   docName = null; pdfDoc = null; pages = []; viewer.replaceChildren();
-  highlights = []; notes = []; textboxes = []; shapes = []; natives = null; nimages = null;
+  highlights = []; notes = []; textboxes = []; shapes = []; natives = null; nimages = null; nativeHold = null;
   selected = null; selectedShape = null; selectedHl = null; selectedImage = null;
   boxEls.clear(); imgEls.clear();
   undoStack = []; undoIdx = -1; projRev = 0; resumePage = null; savedAt = null;
@@ -240,7 +240,7 @@ async function applyDocument(data, project) {
   textboxes = (st ? st.textboxes : data.textboxes) || [];
   shapes = (st ? st.shapes : data.shapes) || [];
   resumePage = st && Number(st.lastPage) > 0 ? Number(st.lastPage) : null;
-  natives = null; nimages = null;
+  natives = null; nimages = null; nativeHold = null;
   nameInput.value = stripPdf(docName);
   fitName();
   $("namebox").hidden = false;
@@ -253,8 +253,9 @@ async function applyDocument(data, project) {
   }
   await renderPages(true);
   if (st && ((st.natives || []).length || (st.nimages || []).length)) { // modifications du contenu du PDF à retrouver
-    await ensureNative();
-    applyProjectNatives(st);
+    nativeHold = null;
+    if (await ensureNative()) applyProjectNatives(st);
+    else nativeHold = { natives: st.natives || [], nimages: st.nimages || [] }; // sera rejoué au prochain succès, et réécrit tel quel en attendant
   }
   loading = false;
   setSaveState(project ? "saved" : "idle");
@@ -1303,15 +1304,26 @@ let selectedImage = null;
 const imgEls = new Map();
 let nativeLoading = null;
 
+let nativeHold = null;      // modifications du brouillon dont l'analyse du PDF a échoué : gardées telles quelles pour ne jamais les perdre
 async function ensureNative() {
-  if (natives || !docName) return;
+  if (natives || !docName) return true;
   if (nativeLoading) return nativeLoading;
   setStatus("Analyse du PDF…");
   nativeLoading = (async () => {
-    const res = await fetch(`/api/docs/${enc(docName)}/content`);
+    let data = null, last = "";
+    for (let t = 0; t < 3 && !data; t++) { // un échec passager (réseau, serveur occupé) ne doit pas laisser le mode vide : 3 essais
+      try {
+        const res = await fetch(`/api/docs/${enc(docName)}/content`);
+        if (res.ok) data = await res.json(); else last = (await res.json().catch(() => ({}))).error || "";
+      } catch (e) { last = ""; }
+      if (!data && t < 2) await new Promise((r) => setTimeout(r, 700 * (t + 1)));
+    }
+    if (!data) { // échec : rien n'est mémorisé comme « vide » ; le prochain passage en mode Éditer réessaie
+      natives = null; nimages = null;
+      fail(last || "Analyse du PDF impossible pour l'instant : repassez en mode « Éditer le PDF » pour réessayer (vos modifications sont conservées).");
+      return false;
+    }
     natives = []; nimages = [];
-    if (!res.ok) { fail("Impossible d'analyser ce PDF."); return; }
-    const data = await res.json();
     data.pages.forEach((p, pi) => {
       for (const b of p.blocks) {
         if (b.locked) continue;
@@ -1347,11 +1359,14 @@ async function ensureNative() {
         });
       }
     });
+    return true;
   })();
-  await nativeLoading;
-  nativeLoading = null;
+  let ok = false;
+  try { ok = await nativeLoading; } finally { nativeLoading = null; }
+  if (ok) { if (nativeHold) { applyProjectNatives(nativeHold); nativeHold = null; } setStatus(""); }
   const was = loading; loading = true; redraw(); loading = was;
   updateCounters();
+  return ok;
 }
 
 // Couleur de fond autour d'une zone (lue sur l'image de la page) pour masquer l'original.
@@ -1975,10 +1990,10 @@ function payload() {
   const box = (n) => ({ page: n.page, orig: n.orig, bbox: [n.x0, n.y0, n.x1, n.y1] });
   return {
     newName: nameInput.value.trim(), highlights, notes, textboxes, shapes,
-    natives: (natives || []).filter((n) => n.changed || n.deleted).map((n) => ({
+    natives: (!natives && nativeHold) ? nativeHold.natives : (natives || []).filter((n) => n.changed || n.deleted).map((n) => ({
       ...box(n), paras: n.paras, font: n.font, size: n.size, color: n.color, align: n.align, lh: n.lh, base0: n.base0, nowrap: !!n.nowrap, deleted: !!n.deleted,
     })),
-    nimages: (nimages || []).filter((i) => i.changed || i.deleted).map((i) => ({ ...box(i), xref: i.xref, kind: i.kind || "image", deleted: !!i.deleted })),
+    nimages: (!nimages && nativeHold) ? nativeHold.nimages : (nimages || []).filter((i) => i.changed || i.deleted).map((i) => ({ ...box(i), xref: i.xref, kind: i.kind || "image", deleted: !!i.deleted })),
   };
 }
 

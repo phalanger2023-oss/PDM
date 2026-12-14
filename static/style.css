@@ -1248,9 +1248,13 @@ body.presenting .page { margin-left: auto; margin-right: auto; box-shadow: none;
 #mathEd:not([hidden]) { animation: dlgpop .2s cubic-bezier(.2, .8, .3, 1.02); }
 @media (prefers-reduced-motion: reduce) { .dlg-back, .dlg-back > *, #mathEd, #tocPop, .tool, .thumb { animation: none !important; transition: none !important; } }
 
-/* Feuilles à droite de leur page en lecture normale (réglage « Côte à côte ») */
+/* Feuilles rangées derrière leur page, un peu vers la droite et en transparence (lecture normale) */
 body.sheet-inline #viewer { display: grid; justify-content: center; align-items: start; gap: 22px; overflow-x: clip; }
-body.sheet-inline #viewer > .page { margin-left: 0; margin-right: 0; }
+body.sheet-inline #viewer > .page { margin-left: 0; margin-right: 0; position: relative; z-index: 1; }
+body.sheet-inline #viewer > .page.sh-peek { z-index: 0; opacity: .5; filter: grayscale(.6) brightness(.96); cursor: pointer; transform: translate(calc(var(--k, 1) * 38px), calc(var(--k, 1) * 12px)); transition: opacity .2s ease, transform .2s ease; }
+body.sheet-inline #viewer > .page.sh-peek:hover { opacity: .85; transform: translate(calc(var(--k, 1) * 50px), calc(var(--k, 1) * 12px)); }
+body.sheet-inline #viewer > .page.sh-peek * { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { body.sheet-inline #viewer > .page.sh-peek { transition: none; } }
 
 #mathEd .me-chip sup, #mathEd .me-chip sub { font-size: .68em; line-height: 0; margin-left: 1px; }
 #mathEd .me-chip { min-width: 30px; }
