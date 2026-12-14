@@ -33,3 +33,24 @@ def test_fallback_to_previous_day(tmp_path):
     r = quick.locate(idx(tmp_path), dt.date(2026, 12, 19), "FR", fallback=True)
     assert r["ok"] and r["date"] == "2026-12-16" and r["page"] == 2
     assert not quick.locate(idx(tmp_path), dt.date(2026, 12, 19), "FR")["ok"]
+
+
+def test_parse_line():
+    today = dt.date(2026, 12, 14)  # un lundi
+    items, err = quick.parse_line("EN idioms ex 4 ; ven MATH test ; 3 devoir ; 12/12 HST la révolution", today)
+    assert err is None and [i["date"] for i in items] == [today, dt.date(2026, 12, 11), dt.date(2026, 12, 11), dt.date(2026, 12, 12)]
+    assert items[0]["fallback"] and items[0]["key"] == "EN" and items[2]["key"] == 3 and items[3]["text"] == "la révolution"
+    assert quick.parse_line("hier FR x", today)[0][0]["date"] == dt.date(2026, 12, 13)
+    assert quick.parse_line("1/2 FR x", today)[0][0]["date"] == dt.date(2027, 2, 1)  # janvier-juillet = année suivante
+    assert quick.parse_line("MATH", today)[1] and quick.parse_line("", today)[1]
+    assert quick.parse_line("32/13 FR x", today)[1].startswith("Date non comprise")
+
+
+def test_add_to_state_merges_same_line(tmp_path):
+    i = idx(tmp_path)
+    r = quick.locate(i, dt.date(2026, 12, 14), "MATH")
+    st = {"textboxes": [], "shapes": []}
+    quick.add_to_state(st, r, "test"); quick.add_to_state(st, r, "exercices")
+    assert len(st["textboxes"]) == 1 and st["textboxes"][0]["paras"][0] == [{"t": "test"}, {"t": " ; exercices"}]
+    quick.add_to_state(st, quick.locate(i, dt.date(2026, 12, 15), "EN"), "idioms")
+    assert len(st["textboxes"]) == 2 and st["textboxes"][1]["z"] > st["textboxes"][0]["z"]

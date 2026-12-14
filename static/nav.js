@@ -537,13 +537,13 @@ function onDocClosed() {
   closeFind();
   $("pager").hidden = true;
   curPage = 1;
-  ["thumbsBtn", "findBtn", "fitWidth", "quickBtn"].forEach((id) => { $(id).disabled = true; });
+  ["thumbsBtn", "findBtn", "fitWidth"].forEach((id) => { $(id).disabled = true; });
 }
 
 // ---------- Appelé par app.js à chaque affichage des pages ----------
 function onPagesRendered(initial) {
   const has = pages.length > 0;
-  ["thumbsBtn", "findBtn", "fitWidth", "quickBtn"].forEach((id) => { $(id).disabled = !has; });
+  ["thumbsBtn", "findBtn", "fitWidth"].forEach((id) => { $(id).disabled = !has; });
   $("pager").hidden = !has;
   $("pageCount").textContent = pageLabel(pages.length);
   addFindLayers();

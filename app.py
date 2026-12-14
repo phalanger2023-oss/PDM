@@ -1655,16 +1655,7 @@ def quick_locate(name):
     items = data.get("items")
     if not isinstance(items, list) or not items or len(items) > 40:
         return jsonify(error="Demande invalide"), 400
-    sig = (str(p), p.stat().st_mtime_ns)
-    idx = _QUICK_CACHE.get(sig)
-    if idx is None:
-        doc = pymupdf.open(stream=p.read_bytes(), filetype="pdf")
-        try:
-            idx = quick.build_index(doc)
-        finally:
-            doc.close()
-        _QUICK_CACHE.clear()
-        _QUICK_CACHE[sig] = idx
+    idx = _journal_index(p)
     out = []
     for it in items:
         try:
@@ -1676,6 +1667,94 @@ def quick_locate(name):
         key = int(key) if isinstance(key, int) and not isinstance(key, bool) else str(key or "")[:12]
         out.append(quick.locate(idx, date, key, bool(it.get("fallback"))))
     return jsonify(results=out, days=len(idx))
+
+
+_PROJ_LOCK = threading.Lock()
+
+
+def _journal_index(path):
+    sig = (str(path), path.stat().st_mtime_ns)
+    idx = _QUICK_CACHE.get(sig)
+    if idx is None:
+        doc = pymupdf.open(stream=path.read_bytes(), filetype="pdf")
+        try:
+            idx = quick.build_index(doc)
+        finally:
+            doc.close()
+        _QUICK_CACHE.clear()
+        _QUICK_CACHE[sig] = idx
+    return idx
+
+
+def journal_doc():
+    """Le journal de classe de cette personne : celui choisi (dernier utilisé avec la saisie rapide), sinon un PDF dont le nom contient « JDC » ou « journal »."""
+    f = PROJECTS / ".journal.json"
+    try:
+        name = json.loads(f.read_text(encoding="utf-8")).get("doc")
+        if name and doc_file(name).exists():
+            return name
+    except (OSError, ValueError):
+        pass
+    cands = sorted((x for x in DOCS.glob("*.pdf") if re.search(r"jdc|journal", x.name, re.I)), key=lambda x: x.stat().st_mtime, reverse=True)
+    return cands[0].name if cands else None
+
+
+@app.put("/api/journal")
+def journal_put():
+    name = str((request.get_json(silent=True) or {}).get("doc") or "")
+    if not name or not doc_file(name).exists():
+        return jsonify(error="Document introuvable"), 404
+    PROJECTS.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(PROJECTS / ".journal.json", {"doc": clean_name(name)})
+    return jsonify(doc=clean_name(name))
+
+
+def run_quick(line, today_s, doc=None):
+    """Saisie rapide sans ouvrir le document : écrit directement dans son brouillon."""
+    try:
+        today = datetime.date.fromisoformat(str(today_s))
+    except ValueError:
+        today = datetime.date.today()
+    if abs((today - datetime.date.today()).days) > 2:
+        today = datetime.date.today()
+    name = doc or journal_doc()
+    if not name or not doc_file(name).exists():
+        return {"error": "Aucun journal de classe trouvé dans PDM : ouvre-le une fois et utilise la saisie rapide (Alt+J), ou donne-lui un nom contenant « JDC » ou « journal »."}, 404
+    items, err = quick.parse_line(line, today)
+    if err:
+        return {"error": err}, 400
+    idx = _journal_index(doc_file(name))
+    ok, bad = [], []
+    with _PROJ_LOCK:
+        cur = read_project(name)
+        state = cur["state"] if cur and isinstance(cur.get("state"), dict) else {"highlights": [], "lastPage": 1, "natives": [], "nimages": [], "notes": [], "shapes": [], "textboxes": []}
+        for it in items:
+            res = quick.locate(idx, it["date"], it["key"], it["fallback"])
+            if not res["ok"]:
+                bad.append(res["error"] + (" — codes ce jour : " + ", ".join(res["codes"]) if res.get("codes") else ""))
+                continue
+            quick.add_to_state(state, res, it["text"])
+            ok.append("%s/%s %s" % (res["date"][8:10], res["date"][5:7], str(it["key"]).upper()))
+        if ok:
+            write_json_atomic(project_file(name), {"rev": (int(cur.get("rev", 0)) if cur else 0) + 1, "saved": time.time(), "state": state})
+    return {"ok": ok, "errors": bad, "doc": name}, 200
+
+
+@app.post("/api/quick")
+def quick_api():
+    d = request.get_json(silent=True) or {}
+    out, code = run_quick(d.get("line", ""), d.get("today"), d.get("doc"))
+    return jsonify(out), code
+
+
+@app.post("/api/integration/quick")
+def integration_quick():
+    """DeepWell envoie la ligne tapée par la personne (raccourci Alt+J) ; elle est écrite dans son journal de classe."""
+    d = request.get_json(silent=True) or {}
+    if d.get("user_id"):
+        g.docs_dir = space_for(d.get("user_id"), d.get("user_role"))
+    out, code = run_quick(d.get("line", ""), d.get("today"), None)
+    return jsonify(out), code
 
 
 @app.get("/api/docs/<name>/content")

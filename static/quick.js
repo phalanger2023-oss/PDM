@@ -55,22 +55,32 @@
 
   async function send() {
     const line = input.value.trim(); if (!line) return;
-    if (!docName) { show("Ouvre d'abord le journal de classe.", true); return; }
     const p = parse(line); if (p.error) { show(p.error, true); return; }
+    if (!docName) return sendServer(line); // aucun document ouvert : on écrit directement dans le journal
     let data;
     try {
       const r = await fetch(`/api/docs/${enc(docName)}/quick-locate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: p.items.map(({ date, key, fallback }) => ({ date, key, fallback })) }) });
       data = await r.json(); if (!r.ok) throw new Error(data.error || "Erreur");
     } catch (e) { show("Échec : " + e.message, true); return; }
+    if (!data.days) return sendServer(line); // ce document n'est pas un journal (aucune page datée) : on écrit dans le journal habituel
     const ok = [], bad = []; let lastPage = 0;
     data.results.forEach((res, i) => {
       const it = p.items[i];
       if (!res.ok) { bad.push(res.error + (res.codes && res.codes.length ? " — codes ce jour : " + res.codes.join(", ") : "")); return; }
       put(res, it.text); lastPage = res.page; ok.push(short(res.date) + " " + String(it.key).toUpperCase());
     });
-    if (ok.length) { markDirty(); redraw(); goToPage(lastPage); }
+    if (ok.length) { markDirty(); redraw(); goToPage(lastPage); fetch("/api/journal", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ doc: docName }) }).catch(() => {}); }
     if (!bad.length) input.value = "";
     show((ok.length ? "✓ " + ok.join(" · ") : "") + (bad.length ? (ok.length ? "  ✗ " : "✗ ") + bad.join(" ; ") : ""), !!bad.length);
+  }
+
+  async function sendServer(line) { // sans ouvrir le document : PDM écrit dans le brouillon du journal
+    try {
+      const r = await fetch("/api/quick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ line, today: iso(new Date()) }) });
+      const d = await r.json(); if (!r.ok) { show(d.error || "Échec", true); return; }
+      if (!d.errors.length) input.value = "";
+      show((d.ok.length ? "✓ " + d.ok.join(" · ") + " (dans " + d.doc.replace(/\.pdf$/i, "") + ")" : "") + (d.errors.length ? (d.ok.length ? "  ✗ " : "✗ ") + d.errors.join(" ; ") : ""), !!d.errors.length);
+    } catch (e) { show("Échec : " + e.message, true); }
   }
 
   function show(t, err) { msg.textContent = t; msg.className = "qk-msg" + (err ? " err" : ""); }
@@ -94,5 +104,5 @@
   }
   window.quickEntryParse = parse; // pour les tests
   document.getElementById("quickBtn")?.addEventListener("click", () => toggle());
-  document.addEventListener("keydown", (e) => { if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "j" || e.key === "J") && document.body.dataset.view === "doc") { e.preventDefault(); toggle(); } });
+  document.addEventListener("keydown", (e) => { if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "j" || e.key === "J") && !e.isComposing) { e.preventDefault(); toggle(); } });
 })();

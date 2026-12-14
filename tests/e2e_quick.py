@@ -43,5 +43,22 @@ with sync_playwright() as p:
     txt = [x for x in w if x[4] == 'idioms'][0]; t1 = [x for x in w if x[4] == 'chapitre'][0]
     assert 585 < txt[1] < 625 and txt[0] > 320, txt  # période 9 de mardi
     assert 50 < t1[1] < 85 and t1[0] > 320, t1       # période 1-2 de lundi
+    # depuis l'accueil, sans ouvrir le document : la ligne est écrite directement dans le brouillon du journal
+    # (le journal habituel est le dernier document utilisé avec la saisie rapide : Journal.pdf)
+    pg = br.new_context(viewport={'width': 1300, 'height': 900}).new_page(); pg.goto(B + '/'); pg.wait_for_timeout(1200)
+    assert pg.is_visible('#quickBtn') and pg.is_enabled('#quickBtn')
+    pg.keyboard.press('Alt+j'); pg.wait_for_selector('#quickInput', state='visible')
+    pg.fill('#quickInput', '15/12/2026 SCS gestes sociaux ; 16/12/2026 FR connecteurs')
+    pg.keyboard.press('Enter'); pg.wait_for_selector('.qk-msg:has-text("dans Journal")', timeout=5000)
+    assert 'SCS' in pg.inner_text('.qk-msg')
+    pj = json.load(urllib.request.urlopen(B + '/api/docs/Journal.pdf/project'))['project']['state']['textboxes']
+    texts = ' '.join(r['t'] for t in pj for pa in t['paras'] for r in pa)
+    assert 'gestes sociaux' in texts and 'connecteurs' in texts, pj
+    n = len(pj)
+    pg.fill('#quickInput', '15/12/2026 P90 truc'); pg.keyboard.press('Enter'); pg.wait_for_timeout(600)
+    assert 'P90' in pg.inner_text('.qk-msg')
+    assert len(json.load(urllib.request.urlopen(B + '/api/docs/Journal.pdf/project'))['project']['state']['textboxes']) == n
+    open_doc(pg, 'Journal.pdf'); pg.wait_for_timeout(500)
+    assert pg.evaluate("textboxes.length") == n
     br.close()
 print('OK quick')

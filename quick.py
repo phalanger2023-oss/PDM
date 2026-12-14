@@ -116,3 +116,74 @@ def locate(idx, date, key, fallback=False):
         top = first_line[0][1] - 1.5
     rect = [round(x0, 1), round(top, 1), round(x1, 1), round(max(y_last + pitch / 2 - 3, top + 16), 1)]
     return {"ok": True, "page": day["page"], "rect": rect, "date": date.isoformat(), "rows": rows, "existing": existing}
+
+
+# ---------- Ligne tapée -> éléments à écrire (même syntaxe que static/quick.js) ----------
+WEEK = {"lun": 0, "mar": 1, "mer": 2, "jeu": 3, "ven": 4, "sam": 5, "dim": 6}
+DAY_RE = re.compile(r"^(aujourd'?hui|auj|hier|lun|mar|mer|jeu|ven|sam|dim|\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?)(?=\s|$)\s*", re.I)
+
+
+def resolve_day(tok, today):
+    t = (tok or "").lower().rstrip(".")
+    if not t or t.startswith("auj"):
+        return today
+    if t == "hier":
+        return today - dt.timedelta(days=1)
+    if t[:3] in WEEK and t[0].isalpha():
+        return today - dt.timedelta(days=(today.weekday() - WEEK[t[:3]]) % 7)  # le plus récent, aujourd'hui compris
+    m = re.match(r"^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$", t)
+    if not m:
+        return None
+    day, mon = int(m.group(1)), int(m.group(2))
+    if m.group(3):
+        year = int(m.group(3))
+        year += 2000 if year < 100 else 0
+    else:  # année scolaire : août à décembre = année de départ, janvier à juillet = année suivante
+        start = today.year if today.month >= 8 else today.year - 1
+        year = start if mon >= 8 else start + 1
+    try:
+        return dt.date(year, mon, day)
+    except ValueError:
+        return None
+
+
+def parse_line(line, today):
+    """« ven EN idioms ; MATH test » -> ([{date, key, text, fallback}], erreur)."""
+    items, cur, fb = [], today, True
+    for seg in re.split(r"\s*[;\n]\s*", str(line)):
+        seg = seg.strip()
+        if not seg:
+            continue
+        m = DAY_RE.match(seg)
+        if m:
+            d = resolve_day(m.group(1), today)
+            if d is None:
+                return [], "Date non comprise : " + m.group(1)
+            cur, fb = d, bool(re.match(r"^auj", m.group(1), re.I))
+            seg = seg[m.end():]
+        parts = re.match(r"^(\S+)\s+(.+)$", seg, re.S)
+        if not parts:
+            return [], "« %s » : il manque le texte (exemple : EN idioms ex 4)" % seg
+        key = int(parts.group(1)) if re.match(r"^\d{1,2}$", parts.group(1)) else parts.group(1)
+        items.append({"date": cur, "key": key, "text": parts.group(2).strip(), "fallback": fb})
+    return (items, None) if items else ([], "Rien à écrire")
+
+
+def new_textbox(res, text, z):
+    x0, y0, x1, y1 = res["rect"]
+    return {"page": res["page"], "x0": x0, "y0": y0, "x1": x1, "y1": y1, "paras": [[{"t": text}]], "font": "helv", "size": 12, "color": "#000000",
+            "align": 0, "fill": None, "border": False, "lh": 1.2, "z": z, "autow": False}
+
+
+def add_to_state(state, res, text):
+    """Ajoute le texte au brouillon : à la suite de la zone de la même ligne si elle existe, sinon nouvelle zone."""
+    tbs = state.setdefault("textboxes", [])
+    x0, y0 = res["rect"][0], res["rect"][1]
+    for t in tbs:
+        if t.get("page") == res["page"] and not t.get("native") and abs(t.get("y0", -99) - y0) < 6 and abs(t.get("x0", -99) - x0) <= 6:
+            last = t["paras"][-1]
+            base = "".join(r.get("t", "") for r in last)
+            last.append({"t": (" ; " if base else "") + text})
+            return
+    z = max([0] + [float(t.get("z") or 0) for t in tbs] + [float(t.get("z") or 0) for t in state.get("shapes", [])]) + 1
+    tbs.append(new_textbox(res, text, z))
