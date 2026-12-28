@@ -386,6 +386,18 @@ def _stat_flush(uid, base, code):
 
 
 @app.after_request
+def security_headers(resp):
+    """En-têtes de protection du navigateur (le contenu n'est pas restreint : l'éditeur PDF a besoin de scripts de travail ; seul l'affichage dans un cadre l'est)."""
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    resp.headers.setdefault("Content-Security-Policy", "frame-ancestors 'self' https://deepwell.louisharicuisine.com")  # affichable seulement par PDM lui-même et par DeepWell (pas de détournement de clics)
+    resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+    if request.is_secure or request.headers.get("X-Forwarded-Proto") == "https":
+        resp.headers.setdefault("Strict-Transport-Security", "max-age=15552000")  # 180 jours, sans les sous-domaines
+    return resp
+
+
+@app.after_request
 def stats_hook(resp):
     try:
         if resp.status_code >= 300:
